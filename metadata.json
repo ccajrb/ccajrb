@@ -1,0 +1,8 @@
+{
+  "name": "Colegio de Bachilleres de Saltillo - CBDS",
+  "description": "Sitio web oficial del Colegio de Bachilleres de Saltillo (Instituto Eficiencia Comercial). Bachillerato presencial y en línea en dos años incorporado a la SEP Coahuila con siete especialidades técnicas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
