@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
+  BookOpen,
+  Building2,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -11,14 +15,18 @@ import {
   Eye,
   FileText,
   FolderOpen,
+  Globe,
+  GraduationCap,
   Headphones,
   Image as ImageIcon,
+  KeyRound,
   Lock,
   LogOut,
   MessageCircle,
   Plus,
   Printer,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Trash2,
@@ -29,13 +37,23 @@ import {
   X,
 } from 'lucide-react';
 import {
+  applyCampusOverride,
+  CAMPUSES,
   DEFAULT_ADVISOR_CONTACTS,
   DEFAULT_PAYMENT_CONCEPTS,
+  normalizeWebUrl,
   type AdvisorContact,
   type CampusConfig,
+  type CampusId,
+  type CampusOverridesMap,
+  type CampusRegistration,
+  type CommunitySlide,
   type PaymentConcept,
 } from '../campusConfig';
-import { buildApplicantPdfBlobUrl } from '../utils/generateApplicantPdf';
+import {
+  buildApplicantPdfBlobUrl,
+  type PrintableAttachmentItem,
+} from '../utils/generateApplicantPdf';
 import { SchoolCrest } from './SchoolCrest';
 
 export type DocKey =
@@ -232,6 +250,8 @@ interface ApplicantRegistrationSectionProps {
   onPricingUpdated?: (concepts: PaymentConcept[]) => void;
   advisors?: AdvisorContact[];
   onAdvisorsUpdated?: (advisors: AdvisorContact[]) => void;
+  campusOverrides?: CampusOverridesMap;
+  onCampusOverridesUpdated?: (overrides: CampusOverridesMap) => void;
 }
 
 const SESSION_APPLICANT_KEY = 'cbds_active_applicant_session';
@@ -247,6 +267,8 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   onPricingUpdated,
   advisors = DEFAULT_ADVISOR_CONTACTS,
   onAdvisorsUpdated,
+  campusOverrides,
+  onCampusOverridesUpdated,
 }) => {
   const { theme } = campus;
   const cctsSummary =
@@ -257,6 +279,9 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   const [activeTab, setActiveTab] = useState<'registro' | 'revision' | 'impresion' | 'admin'>(
     'registro'
   );
+  const [adminSection, setAdminSection] = useState<
+    'aspirantes' | 'precios_asesores' | 'plantel' | 'credenciales'
+  >('aspirantes');
 
   // Active applicant & scoped token (for applicant's own session)
   const [activeApplicant, setActiveApplicant] = useState<ApplicantProfile | null>(null);
@@ -265,6 +290,9 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   // Control Escolar / Administrador session kept strictly in React memory
   const [staffToken, setStaffToken] = useState<string>('');
   const [staffConfigured, setStaffConfigured] = useState<boolean>(true);
+  const [staffEnvConfigured, setStaffEnvConfigured] = useState<boolean>(false);
+  const [staffUsername, setStaffUsername] = useState<string>('');
+  const [staffUsernameInput, setStaffUsernameInput] = useState<string>('');
   const [staffPasscodeInput, setStaffPasscodeInput] = useState<string>('');
   const [staffAuthError, setStaffAuthError] = useState<string>('');
   const [staffAuthLoading, setStaffAuthLoading] = useState<boolean>(false);
@@ -275,6 +303,43 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   const [staffFilter, setStaffFilter] = useState<'todos' | 'prospecto' | 'inscrito' | 'con_docs'>(
     'todos'
   );
+
+  // Admin campus media, logo, banner & CCT/RVOE configuration
+  const [editCampusId, setEditCampusId] = useState<CampusId>(campus.id);
+  const [logoDraft, setLogoDraft] = useState<string>(campus.logo);
+  const [uploadingLogo, setUploadingLogo] = useState<boolean>(false);
+  const [slidesDraft, setSlidesDraft] = useState<CommunitySlide[]>(campus.communitySlides);
+  const [uploadingSlide, setUploadingSlide] = useState<boolean>(false);
+  const [newSlideCaption, setNewSlideCaption] = useState<string>('');
+  const [newSlideTitle, setNewSlideTitle] = useState<string>('');
+  const [registrationsDraft, setRegistrationsDraft] = useState<CampusRegistration[]>(() =>
+    campus.registrations.map((r) => ({ ...r }))
+  );
+  const [rvoeNoteDraft, setRvoeNoteDraft] = useState<string>(campus.rvoeNote || '');
+  const [addressDraft, setAddressDraft] = useState<string>(campus.address);
+  const [topNoticeDraft, setTopNoticeDraft] = useState<string>(campus.topNotice);
+  const [savingCampusConfig, setSavingCampusConfig] = useState<boolean>(false);
+  const [campusConfigMessage, setCampusConfigMessage] = useState<string>('');
+  const [campusConfigError, setCampusConfigError] = useState<string>('');
+
+  // Admin "Entrar a clases" web addresses for both Saltillo & Ramos Arizpe
+  const [saltilloClassesUrlDraft, setSaltilloClassesUrlDraft] = useState<string>(
+    CAMPUSES.saltillo.classesUrl
+  );
+  const [ramosClassesUrlDraft, setRamosClassesUrlDraft] = useState<string>(
+    CAMPUSES['ramos-arizpe'].classesUrl
+  );
+  const [savingClassesUrls, setSavingClassesUrls] = useState<boolean>(false);
+  const [classesUrlsMessage, setClassesUrlsMessage] = useState<string>('');
+  const [classesUrlsError, setClassesUrlsError] = useState<string>('');
+
+  // Admin credentials update form
+  const [credCurrentPass, setCredCurrentPass] = useState<string>('');
+  const [credNewUsername, setCredNewUsername] = useState<string>('');
+  const [credNewPasscode, setCredNewPasscode] = useState<string>('');
+  const [savingCreds, setSavingCreds] = useState<boolean>(false);
+  const [credsMessage, setCredsMessage] = useState<string>('');
+  const [credsError, setCredsError] = useState<string>('');
 
   // Admin pricing configuration
   const [pricingDrafts, setPricingDrafts] = useState<
@@ -300,6 +365,21 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     );
   }, [paymentConcepts]);
 
+  // Admin Preparatoria Abierta pricing configuration (Saltillo & Ramos Arizpe)
+  const [paSaltilloDraft, setPaSaltilloDraft] = useState({
+    inscripcionPresencial: String(CAMPUSES.saltillo.prepaAbiertaPricing.inscripcionPresencial),
+    inscripcionEnLinea: String(CAMPUSES.saltillo.prepaAbiertaPricing.inscripcionEnLinea),
+    colegiaturaSabatina: String(CAMPUSES.saltillo.prepaAbiertaPricing.colegiaturaSabatina),
+  });
+  const [paRamosDraft, setPaRamosDraft] = useState({
+    inscripcionPresencial: String(CAMPUSES['ramos-arizpe'].prepaAbiertaPricing.inscripcionPresencial),
+    inscripcionEnLinea: String(CAMPUSES['ramos-arizpe'].prepaAbiertaPricing.inscripcionEnLinea),
+    colegiaturaSabatina: String(CAMPUSES['ramos-arizpe'].prepaAbiertaPricing.colegiaturaSabatina),
+  });
+  const [savingPaPricing, setSavingPaPricing] = useState(false);
+  const [paPricingMessage, setPaPricingMessage] = useState('');
+  const [paPricingError, setPaPricingError] = useState('');
+
   // Admin advisor contact phones configuration
   const [advisorDrafts, setAdvisorDrafts] = useState<
     Array<{ id: string; name: string; phone: string }>
@@ -324,9 +404,10 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     );
   }, [advisors]);
 
-  // Quick prospect registration fields (only name + phone)
+  // Quick prospect registration fields (name, phone & chosen program/modality)
   const [nombreCompleto, setNombreCompleto] = useState('');
   const [telefono, setTelefono] = useState('');
+  const [quickModalidad, setQuickModalidad] = useState('Presencial - Matutino');
   const [registerError, setRegisterError] = useState('');
   const [registerLoading, setRegisterLoading] = useState(false);
 
@@ -369,8 +450,8 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   // Print options
   const [printMode, setPrintMode] = useState<'ficha' | 'acuse' | 'completo'>('completo');
   const [includePhotoAttachments, setIncludePhotoAttachments] = useState<boolean>(true);
-  const [printableImages, setPrintableImages] = useState<
-    Array<{ key: DocKey; title: string; url: string }>
+  const [printableAttachments, setPrintableAttachments] = useState<
+    Array<PrintableAttachmentItem & { key: DocKey }>
   >([]);
   const [generatedPdf, setGeneratedPdf] = useState<{
     blobUrl: string;
@@ -387,10 +468,55 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     };
   }, [generatedPdf]);
 
-  // Clear stale generated PDF when switching applicant or print settings
+  // Clear stale generated PDF when switching applicant, print settings, or attachments
   useEffect(() => {
     setGeneratedPdf(null);
-  }, [activeApplicant?.id, printMode, includePhotoAttachments]);
+  }, [activeApplicant?.id, printMode, includePhotoAttachments, printableAttachments]);
+
+  useEffect(() => {
+    setEditCampusId(campus.id);
+  }, [campus.id]);
+
+  useEffect(() => {
+    const base = CAMPUSES[editCampusId];
+    const ov = campusOverrides?.[editCampusId];
+    setLogoDraft(ov?.logo?.trim() || base.logo);
+    setSlidesDraft(
+      Array.isArray(ov?.communitySlides) && ov.communitySlides.length > 0
+        ? ov.communitySlides.map((s) => ({ ...s }))
+        : base.communitySlides.map((s) => ({ ...s }))
+    );
+    setRegistrationsDraft(
+      Array.isArray(ov?.registrations) && ov.registrations.length > 0
+        ? ov.registrations.map((r) => ({ ...r }))
+        : base.registrations.map((r) => ({ ...r }))
+    );
+    setRvoeNoteDraft(ov?.rvoeNote !== undefined ? ov.rvoeNote : base.rvoeNote || '');
+    setAddressDraft(ov?.address?.trim() || base.address);
+    setTopNoticeDraft(ov?.topNotice?.trim() || base.topNotice);
+    setCampusConfigError('');
+  }, [editCampusId, campusOverrides]);
+
+  useEffect(() => {
+    setSaltilloClassesUrlDraft(
+      campusOverrides?.saltillo?.classesUrl?.trim() || CAMPUSES.saltillo.classesUrl
+    );
+    setRamosClassesUrlDraft(
+      campusOverrides?.['ramos-arizpe']?.classesUrl?.trim() || CAMPUSES['ramos-arizpe'].classesUrl
+    );
+    const effSaltillo = applyCampusOverride(CAMPUSES.saltillo, campusOverrides?.saltillo);
+    const effRamos = applyCampusOverride(CAMPUSES['ramos-arizpe'], campusOverrides?.['ramos-arizpe']);
+    setPaSaltilloDraft({
+      inscripcionPresencial: String(effSaltillo.prepaAbiertaPricing.inscripcionPresencial),
+      inscripcionEnLinea: String(effSaltillo.prepaAbiertaPricing.inscripcionEnLinea),
+      colegiaturaSabatina: String(effSaltillo.prepaAbiertaPricing.colegiaturaSabatina),
+    });
+    setPaRamosDraft({
+      inscripcionPresencial: String(effRamos.prepaAbiertaPricing.inscripcionPresencial),
+      inscripcionEnLinea: String(effRamos.prepaAbiertaPricing.inscripcionEnLinea),
+      colegiaturaSabatina: String(effRamos.prepaAbiertaPricing.colegiaturaSabatina),
+    });
+  }, [campusOverrides]);
 
   // Load saved applicant session (Folio + Teléfono/CURP lookup) on mount if present
   useEffect(() => {
@@ -399,6 +525,9 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
       .then((data) => {
         if (typeof data?.configured === 'boolean') {
           setStaffConfigured(data.configured);
+        }
+        if (typeof data?.envConfigured === 'boolean') {
+          setStaffEnvConfigured(data.envConfigured);
         }
       })
       .catch(() => {});
@@ -458,21 +587,21 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     [applicantToken, staffToken]
   );
 
-  // Load image attachments for print preview when on Impresión tab
+  // Load image and PDF attachments for print preview & PDF generation (one page per document)
   useEffect(() => {
     let cancelled = false;
     const urlsToRevoke: string[] = [];
 
-    async function loadPrintImages() {
+    async function loadPrintAttachments() {
       if (activeTab !== 'impresion' || !activeApplicant || !includePhotoAttachments) {
-        setPrintableImages([]);
+        setPrintableAttachments([]);
         return;
       }
 
-      const imageItems: Array<{ key: DocKey; title: string; url: string }> = [];
+      const items: Array<PrintableAttachmentItem & { key: DocKey }> = [];
       for (const meta of REQUIRED_DOCUMENTS) {
         const doc = activeApplicant.documents[meta.key];
-        if (doc?.storedFile && doc.mimeType?.startsWith('image/')) {
+        if (doc?.storedFile && doc.mimeType) {
           try {
             const url = await fetchAuthorizedFileUrl(activeApplicant.id, meta.key);
             if (cancelled) {
@@ -480,18 +609,26 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
               return;
             }
             urlsToRevoke.push(url);
-            imageItems.push({ key: meta.key, title: meta.title, url });
+            items.push({
+              key: meta.key,
+              title: meta.title,
+              fileName: doc.fileName || meta.title,
+              mimeType: doc.mimeType,
+              statusLabel: STATUS_META[doc.status].label,
+              reviewerNote: doc.reviewerNote || '',
+              url,
+            });
           } catch {
-            // Skip unreadable image
+            // Skip unreadable file
           }
         }
       }
       if (!cancelled) {
-        setPrintableImages(imageItems);
+        setPrintableAttachments(items);
       }
     }
 
-    loadPrintImages();
+    loadPrintAttachments();
 
     return () => {
       cancelled = true;
@@ -503,6 +640,8 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
 
   const handleStaffLogout = useCallback(() => {
     setStaffToken('');
+    setStaffUsername('');
+    setStaffUsernameInput('');
     setStaffApplicants([]);
     setStaffInquiries([]);
     setStaffPasscodeInput('');
@@ -511,6 +650,13 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     setPricingError('');
     setAdvisorsMessage('');
     setAdvisorsError('');
+    setCampusConfigMessage('');
+    setCampusConfigError('');
+    setCredCurrentPass('');
+    setCredNewUsername('');
+    setCredNewPasscode('');
+    setCredsMessage('');
+    setCredsError('');
     setActiveTab((prev) => (prev === 'admin' ? 'registro' : prev));
   }, []);
 
@@ -584,7 +730,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     }
   };
 
-  const openEnrollmentModal = () => {
+  const openEnrollmentWithModality = (overrideModality?: string) => {
     setEnrollError('');
     if (activeApplicant) {
       setNombreCompleto(activeApplicant.nombreCompleto || '');
@@ -595,19 +741,35 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
       setSecundariaProcedencia(activeApplicant.secundariaProcedencia || '');
       setPromedioSecundaria(activeApplicant.promedioSecundaria || '');
       setModalidad(
-        activeApplicant.modalidad && activeApplicant.modalidad !== 'Por definir'
-          ? activeApplicant.modalidad
-          : 'Presencial - Matutino'
+        overrideModality ||
+          (activeApplicant.modalidad && activeApplicant.modalidad !== 'Por definir'
+            ? activeApplicant.modalidad
+            : quickModalidad || 'Presencial - Matutino')
       );
       setTutorNombre(activeApplicant.tutorNombre || '');
       setTutorParentesco(activeApplicant.tutorParentesco || 'Madre / Padre');
       setTutorTelefono(activeApplicant.tutorTelefono || '');
       setDomicilio(activeApplicant.domicilio || '');
+    } else {
+      setModalidad(overrideModality || quickModalidad || 'Presencial - Matutino');
     }
     setShowEnrollmentModal(true);
   };
 
-  // Stage 1: Quick Prospect Registration (Nombre completo + Teléfono)
+  const openEnrollmentModal = () => {
+    openEnrollmentWithModality();
+  };
+
+  const openPrepaAbiertaEnrollment = (variant: 'presencial' | 'en-linea') => {
+    const chosen =
+      variant === 'presencial'
+        ? 'Preparatoria Abierta - Sabatina Presencial'
+        : 'Preparatoria Abierta - En línea';
+    setQuickModalidad(chosen);
+    openEnrollmentWithModality(chosen);
+  };
+
+  // Stage 1: Quick Prospect Registration (Nombre completo + Teléfono + Modalidad)
   const handleQuickRegisterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setRegisterError('');
@@ -634,6 +796,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
         body: JSON.stringify({
           nombreCompleto: nombreCompleto.trim(),
           telefono: cleanedTel,
+          modalidad: quickModalidad,
           especialidades: selectedSpecialtyNames,
         }),
       });
@@ -923,8 +1086,23 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   const handleStaffAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStaffAuthError('');
-    if (!staffPasscodeInput.trim()) {
-      setStaffAuthError('Ingresa una clave de acceso.');
+    const cleanUser = staffUsernameInput.trim();
+    const cleanPass = staffPasscodeInput.trim();
+
+    if (!cleanUser) {
+      setStaffAuthError('Ingresa tu nombre de usuario.');
+      return;
+    }
+    if (!staffConfigured && cleanUser.length < 3) {
+      setStaffAuthError('El nombre de usuario debe tener al menos 3 caracteres.');
+      return;
+    }
+    if (!cleanPass) {
+      setStaffAuthError('Ingresa tu contraseña de acceso.');
+      return;
+    }
+    if (!staffConfigured && cleanPass.length < 6) {
+      setStaffAuthError('La contraseña debe tener al menos 6 caracteres.');
       return;
     }
 
@@ -934,7 +1112,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ passcode: staffPasscodeInput.trim() }),
+        body: JSON.stringify({ username: cleanUser, passcode: cleanPass }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -942,8 +1120,10 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
         return;
       }
       setStaffToken(data.token);
+      setStaffUsername(data.username || cleanUser);
       setStaffConfigured(true);
       setStaffPasscodeInput('');
+      setStaffUsernameInput('');
       await loadStaffApplicants(data.token);
       setActiveTab('admin');
     } catch {
@@ -1034,6 +1214,64 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     }
   };
 
+  const handleSavePrepaAbiertaPricing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffToken) return;
+    setPaPricingError('');
+    setPaPricingMessage('');
+
+    const parseDraft = (draft: typeof paSaltilloDraft, cityLabel: string) => {
+      const inscripcionPresencial = Number(draft.inscripcionPresencial);
+      const inscripcionEnLinea = Number(draft.inscripcionEnLinea);
+      const colegiaturaSabatina = Number(draft.colegiaturaSabatina);
+      if (
+        !Number.isFinite(inscripcionPresencial) || inscripcionPresencial < 0 ||
+        !Number.isFinite(inscripcionEnLinea) || inscripcionEnLinea < 0 ||
+        !Number.isFinite(colegiaturaSabatina) || colegiaturaSabatina < 0
+      ) {
+        throw new Error(`Verifica los montos de Preparatoria Abierta para ${cityLabel}.`);
+      }
+      return {
+        inscripcionPresencial: Math.round(inscripcionPresencial * 100) / 100,
+        inscripcionEnLinea: Math.round(inscripcionEnLinea * 100) / 100,
+        colegiaturaSabatina: Math.round(colegiaturaSabatina * 100) / 100,
+      };
+    };
+
+    try {
+      const saltilloPayload = parseDraft(paSaltilloDraft, 'Saltillo');
+      const ramosPayload = parseDraft(paRamosDraft, 'Ramos Arizpe');
+
+      setSavingPaPricing(true);
+      const res = await fetch('/api/staff/prepa-abierta-pricing', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({
+          saltillo: saltilloPayload,
+          'ramos-arizpe': ramosPayload,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPaPricingError(data.error || 'No se pudieron guardar los costos de Preparatoria Abierta.');
+        return;
+      }
+      if (data?.overrides && onCampusOverridesUpdated) {
+        onCampusOverridesUpdated(data.overrides as CampusOverridesMap);
+      }
+      setPaPricingMessage('Costos de Preparatoria Abierta actualizados para Saltillo y Ramos Arizpe.');
+    } catch (err) {
+      setPaPricingError(
+        err instanceof Error ? err.message : 'Error de conexión al guardar los costos.'
+      );
+    } finally {
+      setSavingPaPricing(false);
+    }
+  };
+
   const handleAddAdvisorDraft = () => {
     if (advisorDrafts.length >= 15) return;
     setAdvisorsError('');
@@ -1108,6 +1346,265 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     }
   };
 
+  const uploadCampusImageFile = async (file: File): Promise<string> => {
+    const allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (file.type && !allowedMimes.includes(file.type)) {
+      throw new Error('Formato no permitido. Sube una imagen JPG, PNG o WEBP.');
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      throw new Error('La imagen supera el máximo permitido de 10 MB.');
+    }
+    const base64Data = await fileToBase64(file);
+    const res = await fetch('/api/staff/campus-media', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${staffToken}`,
+      },
+      body: JSON.stringify({ fileName: file.name, base64Data }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.url) {
+      throw new Error(data?.error || 'No se pudo subir la imagen.');
+    }
+    return data.url as string;
+  };
+
+  const handleUploadLogo = async (file: File | null) => {
+    if (!file || !staffToken) return;
+    setCampusConfigError('');
+    setCampusConfigMessage('');
+    setUploadingLogo(true);
+    try {
+      const url = await uploadCampusImageFile(file);
+      setLogoDraft(url);
+      setCampusConfigMessage(
+        'Logo subido en vista previa. Pulsa "Guardar cambios del plantel" para publicarlo.'
+      );
+    } catch (err) {
+      setCampusConfigError(
+        err instanceof Error ? err.message : 'No se pudo subir el logo.'
+      );
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleUploadBannerSlide = async (file: File | null) => {
+    if (!file || !staffToken) return;
+    setCampusConfigError('');
+    setCampusConfigMessage('');
+    setUploadingSlide(true);
+    try {
+      const url = await uploadCampusImageFile(file);
+      const caption = newSlideCaption.trim() || 'Nuestra comunidad estudiantil';
+      const title =
+        newSlideTitle.trim() ||
+        'Actividades académicas y formación integral en nuestro plantel';
+      setSlidesDraft((prev) => [
+        ...prev,
+        {
+          id: `slide-${Date.now()}`,
+          caption,
+          title,
+          image: url,
+        },
+      ]);
+      setNewSlideCaption('');
+      setNewSlideTitle('');
+      setCampusConfigMessage(
+        'Imagen agregada al banner. Pulsa "Guardar cambios del plantel" para publicarla.'
+      );
+    } catch (err) {
+      setCampusConfigError(
+        err instanceof Error ? err.message : 'No se pudo subir la imagen del banner.'
+      );
+    } finally {
+      setUploadingSlide(false);
+    }
+  };
+
+  const handleMoveSlide = (idx: number, direction: -1 | 1) => {
+    const target = idx + direction;
+    if (target < 0 || target >= slidesDraft.length) return;
+    const next = [...slidesDraft];
+    const [moved] = next.splice(idx, 1);
+    next.splice(target, 0, moved);
+    setSlidesDraft(next);
+    setCampusConfigMessage('');
+  };
+
+  const handleRemoveSlide = (idx: number) => {
+    if (slidesDraft.length <= 1) return;
+    setSlidesDraft((prev) => prev.filter((_, i) => i !== idx));
+    setCampusConfigMessage('');
+  };
+
+  const handleAddRegistration = () => {
+    if (registrationsDraft.length >= 10) return;
+    setRegistrationsDraft((prev) => [...prev, { cct: '', rvoe: '' }]);
+    setCampusConfigMessage('');
+  };
+
+  const handleRemoveRegistration = (idx: number) => {
+    if (registrationsDraft.length <= 1) return;
+    setRegistrationsDraft((prev) => prev.filter((_, i) => i !== idx));
+    setCampusConfigMessage('');
+  };
+
+  const handleSaveCampusConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffToken) return;
+    setCampusConfigError('');
+    setCampusConfigMessage('');
+
+    const cleanRegs = registrationsDraft
+      .map((item) => ({
+        cct: item.cct.trim().toUpperCase(),
+        rvoe: item.rvoe ? item.rvoe.trim().toUpperCase() : '',
+      }))
+      .filter((item) => item.cct.length > 0)
+      .map((item) => (item.rvoe ? { cct: item.cct, rvoe: item.rvoe } : { cct: item.cct }));
+
+    if (cleanRegs.length === 0) {
+      setCampusConfigError('Debes conservar al menos una clave CCT válida.');
+      return;
+    }
+    if (!addressDraft.trim()) {
+      setCampusConfigError('Ingresa la dirección del plantel.');
+      return;
+    }
+    if (slidesDraft.length === 0) {
+      setCampusConfigError('Debe haber al menos una imagen en el banner.');
+      return;
+    }
+
+    setSavingCampusConfig(true);
+    try {
+      const res = await fetch(`/api/staff/campus-overrides/${editCampusId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({
+          logo: logoDraft,
+          registrations: cleanRegs,
+          rvoeNote: rvoeNoteDraft.trim(),
+          address: addressDraft.trim(),
+          topNotice: topNoticeDraft.trim(),
+          communitySlides: slidesDraft,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCampusConfigError(data.error || 'No se pudo guardar la configuración del plantel.');
+        return;
+      }
+      if (data.overrides) {
+        onCampusOverridesUpdated?.(data.overrides);
+      }
+      setCampusConfigMessage(
+        `Configuración actualizada para ${CAMPUSES[editCampusId].name}. Los cambios ya están visibles en el sitio.`
+      );
+    } catch {
+      setCampusConfigError('Error de conexión al guardar la configuración del plantel.');
+    } finally {
+      setSavingCampusConfig(false);
+    }
+  };
+
+  const handleSaveClassesUrls = async () => {
+    if (!staffToken) return;
+    setClassesUrlsError('');
+    setClassesUrlsMessage('');
+    setSavingClassesUrls(true);
+    try {
+      const res = await fetch('/api/staff/classes-urls', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({
+          saltillo: saltilloClassesUrlDraft.trim(),
+          'ramos-arizpe': ramosClassesUrlDraft.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setClassesUrlsError(data.error || 'No se pudieron guardar las direcciones web.');
+        return;
+      }
+      if (data.overrides) {
+        onCampusOverridesUpdated?.(data.overrides);
+      }
+      setClassesUrlsMessage(
+        'Direcciones de acceso a clases guardadas para Saltillo y Ramos Arizpe. Ya están activas en el encabezado de ambos sitios.'
+      );
+    } catch {
+      setClassesUrlsError('Error de conexión al guardar las direcciones web.');
+    } finally {
+      setSavingClassesUrls(false);
+    }
+  };
+
+  const handleUpdateCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staffToken) return;
+    setCredsError('');
+    setCredsMessage('');
+
+    if (!credCurrentPass.trim()) {
+      setCredsError('Ingresa tu contraseña actual para autorizar el cambio.');
+      return;
+    }
+    if (credNewUsername.trim() && credNewUsername.trim().length < 3) {
+      setCredsError('El nuevo usuario debe tener al menos 3 caracteres.');
+      return;
+    }
+    if (credNewPasscode.trim() && credNewPasscode.trim().length < 6) {
+      setCredsError('La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (!credNewUsername.trim() && !credNewPasscode.trim()) {
+      setCredsError('Ingresa un nuevo usuario, una nueva contraseña o ambos.');
+      return;
+    }
+
+    setSavingCreds(true);
+    try {
+      const res = await fetch('/api/staff/credentials', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${staffToken}`,
+        },
+        body: JSON.stringify({
+          currentPasscode: credCurrentPass.trim(),
+          newUsername: credNewUsername.trim(),
+          newPasscode: credNewPasscode.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setCredsError(data.error || 'No se pudieron actualizar las credenciales.');
+        return;
+      }
+      if (data.username) {
+        setStaffUsername(data.username);
+      }
+      setCredCurrentPass('');
+      setCredNewUsername('');
+      setCredNewPasscode('');
+      setCredsMessage('Usuario y/o contraseña actualizados correctamente.');
+    } catch {
+      setCredsError('Error de conexión al actualizar las credenciales.');
+    } finally {
+      setSavingCreds(false);
+    }
+  };
+
   const createPdfForActiveApplicant = async () => {
     if (!activeApplicant) return null;
     const docRows = REQUIRED_DOCUMENTS.map((meta) => {
@@ -1142,8 +1639,8 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
       printMode,
       docsSummary: `${docStats.uploaded}/6 archivos · ${docStats.validated} validados`,
       docRows,
-      images: includePhotoAttachments
-        ? printableImages.map((img) => ({ title: img.title, url: img.url }))
+      attachments: includePhotoAttachments
+        ? printableAttachments.map(({ key: _k, ...rest }) => rest)
         : [],
       schoolName: campus.name,
       institute: campus.institute,
@@ -1455,24 +1952,47 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
 
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                   {staffConfigured
-                    ? 'Ingresa la clave de administrador para consultar la lista completa de prospectos e inscritos, abrir sus documentos (fotos o PDF), validarlos o imprimir sus expedientes.'
-                    : 'Aún no hay una clave registrada. Crea por única vez una clave de al menos 6 caracteres para activar tu Panel de Administrador y ver todos los aspirantes.'}
+                    ? 'Ingresa tu usuario y contraseña de administrador para consultar aspirantes, imprimir expedientes, modificar precios, asesores, logo, imágenes del banner y RVOEs.'
+                    : 'Aún no hay una cuenta administradora registrada. Crea por única vez tu usuario y contraseña para activar el Panel de Control Escolar.'}
                 </p>
 
-                <form onSubmit={handleStaffAuthSubmit} className="mt-5 space-y-3">
+                <form onSubmit={handleStaffAuthSubmit} className="mt-5 space-y-3.5">
+                  <div>
+                    <label
+                      htmlFor="admin-username"
+                      className="block text-xs font-semibold text-slate-700 mb-1"
+                    >
+                      {staffConfigured
+                        ? 'Usuario de Administrador'
+                        : 'Nuevo usuario de Administrador (mín. 3 caracteres)'}
+                    </label>
+                    <input
+                      id="admin-username"
+                      type="text"
+                      autoComplete="username"
+                      value={staffUsernameInput}
+                      onChange={(e) => setStaffUsernameInput(e.target.value)}
+                      placeholder={staffConfigured ? 'Ej. admin' : 'Ej. direccion'}
+                      className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-slate-600 focus:outline-none"
+                    />
+                  </div>
+
                   <div>
                     <label
                       htmlFor="admin-passcode"
                       className="block text-xs font-semibold text-slate-700 mb-1"
                     >
-                      {staffConfigured ? 'Clave de Administrador' : 'Nueva clave de Administrador (mín. 6 caracteres)'}
+                      {staffConfigured
+                        ? 'Contraseña de Administrador'
+                        : 'Nueva contraseña (mín. 6 caracteres)'}
                     </label>
                     <input
                       id="admin-passcode"
                       type="password"
+                      autoComplete={staffConfigured ? 'current-password' : 'new-password'}
                       value={staffPasscodeInput}
                       onChange={(e) => setStaffPasscodeInput(e.target.value)}
-                      placeholder={staffConfigured ? 'Ingresa tu clave' : 'Mínimo 6 caracteres'}
+                      placeholder={staffConfigured ? 'Ingresa tu contraseña' : 'Mínimo 6 caracteres'}
                       className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-slate-600 focus:outline-none"
                     />
                   </div>
@@ -1500,7 +2020,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                         ? 'Validando...'
                         : staffConfigured
                         ? 'Entrar como Administrador'
-                        : 'Crear clave y entrar'}
+                        : 'Crear cuenta y entrar'}
                     </button>
                   </div>
                 </form>
@@ -1516,9 +2036,10 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     <div>
                       <p className="text-xs sm:text-sm font-bold text-white">
                         Sesión de Administrador Activa · Control Escolar
+                        {staffUsername ? ` (${staffUsername})` : ''}
                       </p>
                       <p className={`text-[11px] sm:text-xs ${theme.conversionSubText}`}>
-                        Acceso autorizado a la lista de aspirantes, revisión de documentos y precios.
+                        Administra aspirantes, impresión de expedientes, precios, asesores, logo, banner y RVOEs.
                       </p>
                     </div>
                   </div>
@@ -1528,41 +2049,98 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap shadow-xs"
                   >
                     <LogOut className="w-4 h-4" />
-                    <span>Cerrar sesión (Log out)</span>
+                    <span>Cerrar sesión</span>
                   </button>
                 </div>
 
-                {/* Summary KPI Strip */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-                  <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-xs">
-                    <p className="text-xs font-medium text-slate-500">Total registrados</p>
-                    <p className={`mt-1 text-2xl font-bold ${theme.primaryText} tabular-nums`}>
-                      {staffCounts.total}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-xs">
-                    <p className="text-xs font-medium text-slate-500">Prospectos (solo tel.)</p>
-                    <p className={`mt-1 text-2xl font-bold ${theme.secondaryText} tabular-nums`}>
-                      {staffCounts.prospectos}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-xs">
-                    <p className="text-xs font-medium text-slate-500">Inscripción completa</p>
-                    <p className="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">
-                      {staffCounts.inscritos}
-                    </p>
-                  </div>
-                  <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-xs">
-                    <p className="text-xs font-medium text-slate-500">Con fotos o PDF</p>
-                    <p className="mt-1 text-2xl font-bold text-amber-700 tabular-nums">
-                      {staffCounts.conDocs}
-                    </p>
-                  </div>
+                {/* Admin Module Navigation Sub-Tabs */}
+                <div
+                  role="tablist"
+                  aria-label="Secciones de administración"
+                  className="flex flex-wrap items-center gap-2 p-1.5 rounded-xl bg-white border border-slate-200 shadow-xs"
+                >
+                  {(
+                    [
+                      {
+                        id: 'aspirantes',
+                        label: `Aspirantes y Documentos (${staffApplicants.length})`,
+                        icon: <Users className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'precios_asesores',
+                        label: 'Precios y Asesores',
+                        icon: <DollarSign className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'plantel',
+                        label: 'Logo, Banner, Clases y RVOEs',
+                        icon: <ImageIcon className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        id: 'credenciales',
+                        label: 'Usuario y Contraseña',
+                        icon: <KeyRound className="w-3.5 h-3.5" />,
+                      },
+                    ] as const
+                  ).map((item) => {
+                    const active = adminSection === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setAdminSection(item.id)}
+                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? `${theme.primaryBg} text-white shadow-xs`
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        {item.icon}
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {/* Enrollment & Tuition Pricing Management Card */}
-                <form
-                  onSubmit={handleSavePricing}
+                {adminSection === 'aspirantes' && (
+                  <>
+                    {/* Summary KPI Strip */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                      <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-xs">
+                        <p className="text-xs font-medium text-slate-500">Total registrados</p>
+                        <p className={`mt-1 text-2xl font-bold ${theme.primaryText} tabular-nums`}>
+                          {staffCounts.total}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-xs">
+                        <p className="text-xs font-medium text-slate-500">Prospectos (solo tel.)</p>
+                        <p className={`mt-1 text-2xl font-bold ${theme.secondaryText} tabular-nums`}>
+                          {staffCounts.prospectos}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-xs">
+                        <p className="text-xs font-medium text-slate-500">Inscripción completa</p>
+                        <p className="mt-1 text-2xl font-bold text-emerald-700 tabular-nums">
+                          {staffCounts.inscritos}
+                        </p>
+                      </div>
+                      <div className="rounded-xl bg-white border border-slate-200 p-4 shadow-xs">
+                        <p className="text-xs font-medium text-slate-500">Con fotos o PDF</p>
+                        <p className="mt-1 text-2xl font-bold text-amber-700 tabular-nums">
+                          {staffCounts.conDocs}
+                        </p>
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {adminSection === 'precios_asesores' && (
+                  <div className="space-y-5">
+                    {/* Enrollment & Tuition Pricing Management Card */}
+                    <form
+                      onSubmit={handleSavePricing}
                   className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-4"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1658,6 +2236,182 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                   {pricingMessage && (
                     <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
                       {pricingMessage}
+                    </p>
+                  )}
+                </form>
+
+                {/* Preparatoria Abierta Costs Management Card (Saltillo & Ramos Arizpe) */}
+                <form
+                  onSubmit={handleSavePrepaAbiertaPricing}
+                  className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-4"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-9 h-9 rounded-lg ${theme.tintBg} border ${theme.tintBorder} flex items-center justify-center ${theme.secondaryText} shrink-0`}>
+                        <GraduationCap className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className={`text-sm sm:text-base font-bold ${theme.primaryText}`}>
+                          Costos de Preparatoria Abierta (Saltillo y Ramos Arizpe)
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Edita los costos de inscripción presencial, en línea y colegiatura sabatina mostrados en la sección de registro y pagos.
+                        </p>
+                      </div>
+                    </div>
+
+                    <button
+                      type="submit"
+                      disabled={savingPaPricing}
+                      className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 ${theme.primaryText} text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap`}
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{savingPaPricing ? 'Guardando...' : 'Guardar Prepa Abierta'}</span>
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* Saltillo Prepa Abierta */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#0B243E]">
+                        Campus Saltillo · Prepa Abierta
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                            Inscripción Presencial
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={paSaltilloDraft.inscripcionPresencial}
+                            onChange={(e) => {
+                              setPaSaltilloDraft((prev) => ({
+                                ...prev,
+                                inscripcionPresencial: e.target.value,
+                              }));
+                              setPaPricingMessage('');
+                            }}
+                            className={`w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono font-bold ${theme.primaryText} tabular-nums focus:border-slate-600 focus:outline-none`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                            Inscripción En Línea
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={paSaltilloDraft.inscripcionEnLinea}
+                            onChange={(e) => {
+                              setPaSaltilloDraft((prev) => ({
+                                ...prev,
+                                inscripcionEnLinea: e.target.value,
+                              }));
+                              setPaPricingMessage('');
+                            }}
+                            className={`w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono font-bold ${theme.primaryText} tabular-nums focus:border-slate-600 focus:outline-none`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                            Colegiatura Sabatina
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={paSaltilloDraft.colegiaturaSabatina}
+                            onChange={(e) => {
+                              setPaSaltilloDraft((prev) => ({
+                                ...prev,
+                                colegiaturaSabatina: e.target.value,
+                              }));
+                              setPaPricingMessage('');
+                            }}
+                            className={`w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono font-bold ${theme.primaryText} tabular-nums focus:border-slate-600 focus:outline-none`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Ramos Arizpe Prepa Abierta */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#611232]">
+                        Campus Ramos Arizpe · Prepa Abierta
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                            Inscripción Presencial
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={paRamosDraft.inscripcionPresencial}
+                            onChange={(e) => {
+                              setPaRamosDraft((prev) => ({
+                                ...prev,
+                                inscripcionPresencial: e.target.value,
+                              }));
+                              setPaPricingMessage('');
+                            }}
+                            className={`w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono font-bold ${theme.primaryText} tabular-nums focus:border-slate-600 focus:outline-none`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                            Inscripción En Línea
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={paRamosDraft.inscripcionEnLinea}
+                            onChange={(e) => {
+                              setPaRamosDraft((prev) => ({
+                                ...prev,
+                                inscripcionEnLinea: e.target.value,
+                              }));
+                              setPaPricingMessage('');
+                            }}
+                            className={`w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono font-bold ${theme.primaryText} tabular-nums focus:border-slate-600 focus:outline-none`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                            Colegiatura Sabatina
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={paRamosDraft.colegiaturaSabatina}
+                            onChange={(e) => {
+                              setPaRamosDraft((prev) => ({
+                                ...prev,
+                                colegiaturaSabatina: e.target.value,
+                              }));
+                              setPaPricingMessage('');
+                            }}
+                            className={`w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-mono font-bold ${theme.primaryText} tabular-nums focus:border-slate-600 focus:outline-none`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {paPricingError && (
+                    <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                      {paPricingError}
+                    </p>
+                  )}
+                  {paPricingMessage && (
+                    <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                      {paPricingMessage}
                     </p>
                   )}
                 </form>
@@ -1785,7 +2539,649 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     </p>
                   )}
                 </form>
+                  </div>
+                )}
 
+                {adminSection === 'plantel' && (
+                  <form
+                    onSubmit={handleSaveCampusConfig}
+                    className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-6"
+                  >
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                      <div className="flex items-center gap-2.5">
+                        <div className={`w-9 h-9 rounded-lg ${theme.tintBg} border ${theme.tintBorder} flex items-center justify-center ${theme.secondaryText} shrink-0`}>
+                          <Building2 className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h3 className={`text-sm sm:text-base font-bold ${theme.primaryText}`}>
+                            Logo Institucional, Banner y Claves RVOE
+                          </h3>
+                          <p className="text-xs text-slate-500">
+                            Personaliza el escudo, fotografías de galería, claves CCT / RVOE y domicilio por plantel.
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-1">
+                          {(['saltillo', 'ramos-arizpe'] as const).map((cid) => (
+                            <button
+                              key={cid}
+                              type="button"
+                              onClick={() => setEditCampusId(cid)}
+                              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
+                                editCampusId === cid
+                                  ? `${theme.primaryBg} text-white shadow-xs`
+                                  : 'text-slate-600 hover:text-slate-900'
+                              }`}
+                            >
+                              {CAMPUSES[cid].label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={savingCampusConfig}
+                          className={`inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 ${theme.primaryText} text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap`}
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>
+                            {savingCampusConfig ? 'Guardando...' : 'Guardar cambios del plantel'}
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 0. Portal Web para Entrar a Clases (Saltillo & Ramos Arizpe) */}
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="flex items-start gap-2.5">
+                          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                            <Globe className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h4 className={`text-xs sm:text-sm font-bold ${theme.primaryText}`}>
+                              Direcciones Web para Entrar a Clases (Alumnos Activos)
+                            </h4>
+                            <p className="text-xs text-slate-600">
+                              Configura los enlaces del botón &ldquo;Entrar a clases&rdquo; que aparece en el encabezado de Saltillo y Ramos Arizpe.
+                            </p>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleSaveClassesUrls}
+                          disabled={savingClassesUrls}
+                          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 whitespace-nowrap self-start sm:self-auto"
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>
+                            {savingClassesUrls ? 'Guardando enlaces...' : 'Guardar enlaces de clases'}
+                          </span>
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        {/* Saltillo Classes URL */}
+                        <div className="rounded-xl bg-white border border-slate-200 p-3.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <label
+                              htmlFor="classes-url-saltillo"
+                              className="text-xs font-bold text-[#0B243E]"
+                            >
+                              Campus Saltillo (CBDS)
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSaltilloClassesUrlDraft(CAMPUSES.saltillo.classesUrl);
+                                setClassesUrlsMessage('');
+                                setClassesUrlsError('');
+                              }}
+                              className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                            >
+                              Restaurar prepasaltillo.com.mx
+                            </button>
+                          </div>
+                          <input
+                            id="classes-url-saltillo"
+                            type="text"
+                            value={saltilloClassesUrlDraft}
+                            onChange={(e) => {
+                              setSaltilloClassesUrlDraft(e.target.value);
+                              setClassesUrlsMessage('');
+                              setClassesUrlsError('');
+                            }}
+                            placeholder="https://prepasaltillo.com.mx"
+                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none"
+                          />
+                          <div className="flex items-center justify-between text-[11px] text-slate-500">
+                            <span>Enlace activo en /</span>
+                            <a
+                              href={normalizeWebUrl(
+                                saltilloClassesUrlDraft,
+                                CAMPUSES.saltillo.classesUrl
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                            >
+                              <span>Probar enlace</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        </div>
+
+                        {/* Ramos Arizpe Classes URL */}
+                        <div className="rounded-xl bg-white border border-slate-200 p-3.5 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <label
+                              htmlFor="classes-url-ramos"
+                              className="text-xs font-bold text-[#253310]"
+                            >
+                              Campus Ramos Arizpe (COBARA)
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setRamosClassesUrlDraft(CAMPUSES['ramos-arizpe'].classesUrl);
+                                setClassesUrlsMessage('');
+                                setClassesUrlsError('');
+                              }}
+                              className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                            >
+                              Restaurar prepaenlinea.com.mx
+                            </button>
+                          </div>
+                          <input
+                            id="classes-url-ramos"
+                            type="text"
+                            value={ramosClassesUrlDraft}
+                            onChange={(e) => {
+                              setRamosClassesUrlDraft(e.target.value);
+                              setClassesUrlsMessage('');
+                              setClassesUrlsError('');
+                            }}
+                            placeholder="https://prepaenlinea.com.mx"
+                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono text-slate-900 focus:border-emerald-600 focus:outline-none"
+                          />
+                          <div className="flex items-center justify-between text-[11px] text-slate-500">
+                            <span>Enlace activo en /ramos-arizpe</span>
+                            <a
+                              href={normalizeWebUrl(
+                                ramosClassesUrlDraft,
+                                CAMPUSES['ramos-arizpe'].classesUrl
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                            >
+                              <span>Probar enlace</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+
+                      {classesUrlsError && (
+                        <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                          {classesUrlsError}
+                        </p>
+                      )}
+                      {classesUrlsMessage && (
+                        <p className="text-xs font-medium text-emerald-800 bg-white border border-emerald-200 rounded-lg px-3 py-2">
+                          {classesUrlsMessage}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* 1. Institutional Logo */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <h4 className={`text-xs sm:text-sm font-bold ${theme.primaryText}`}>
+                            Logo Institucional ({CAMPUSES[editCampusId].name})
+                          </h4>
+                          <p className="text-xs text-slate-500">
+                            Se muestra en el encabezado, pie de página y fichas PDF del plantel.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg ${theme.primaryBg} ${theme.primaryHoverBg} text-white text-xs font-semibold cursor-pointer whitespace-nowrap`}
+                          >
+                            <Upload className="w-3.5 h-3.5 text-amber-300" />
+                            <span>{uploadingLogo ? 'Subiendo...' : 'Subir nuevo logo'}</span>
+                            <input
+                              type="file"
+                              accept="image/jpeg,image/png,image/webp"
+                              disabled={uploadingLogo}
+                              onChange={(e) => {
+                                handleUploadLogo(e.target.files?.[0] || null);
+                                e.target.value = '';
+                              }}
+                              className="sr-only"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setLogoDraft(CAMPUSES[editCampusId].logo);
+                              setCampusConfigMessage('');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Restaurar original</span>
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-4 pt-1">
+                        <SchoolCrest
+                          className="w-16 h-16 shrink-0"
+                          logoSrc={logoDraft}
+                          alt={CAMPUSES[editCampusId].logoAlt}
+                        />
+                        <div className="text-xs text-slate-600 space-y-1 min-w-0">
+                          <p className="font-semibold text-slate-800">Vista previa del escudo actual</p>
+                          <p className="font-mono text-[11px] text-slate-500 truncate">{logoDraft}</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* 2. Banner / Gallery Slides */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <h4 className={`text-xs sm:text-sm font-bold ${theme.primaryText}`}>
+                            Imágenes del Banner y Galería ({slidesDraft.length})
+                          </h4>
+                          <p className="text-xs text-slate-500">
+                            Sube nuevas fotografías, edita sus títulos, reordena o elimina diapositivas.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSlidesDraft(CAMPUSES[editCampusId].communitySlides.map((s) => ({ ...s })));
+                            setCampusConfigMessage('');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer self-start sm:self-auto"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5" />
+                          <span>Restaurar galería original</span>
+                        </button>
+                      </div>
+
+                      <div className="space-y-3">
+                        {slidesDraft.map((slide, idx) => (
+                          <div
+                            key={slide.id}
+                            className="rounded-xl border border-slate-200 bg-white p-3 flex flex-col sm:flex-row gap-3 items-start sm:items-center"
+                          >
+                            <img
+                              src={slide.image}
+                              alt={slide.caption}
+                              referrerPolicy="no-referrer"
+                              className="w-full sm:w-28 h-20 rounded-lg object-cover border border-slate-200 shrink-0"
+                            />
+                            <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full">
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                  Título corto
+                                </label>
+                                <input
+                                  type="text"
+                                  value={slide.caption}
+                                  onChange={(e) => {
+                                    const next = [...slidesDraft];
+                                    next[idx] = { ...next[idx], caption: e.target.value };
+                                    setSlidesDraft(next);
+                                    setCampusConfigMessage('');
+                                  }}
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-slate-600 focus:outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                  Descripción
+                                </label>
+                                <input
+                                  type="text"
+                                  value={slide.title}
+                                  onChange={(e) => {
+                                    const next = [...slidesDraft];
+                                    next[idx] = { ...next[idx], title: e.target.value };
+                                    setSlidesDraft(next);
+                                    setCampusConfigMessage('');
+                                  }}
+                                  className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-800 focus:border-slate-600 focus:outline-none"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveSlide(idx, -1)}
+                                aria-label="Subir imagen"
+                                className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 disabled:opacity-40 cursor-pointer"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === slidesDraft.length - 1}
+                                onClick={() => handleMoveSlide(idx, 1)}
+                                aria-label="Bajar imagen"
+                                className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 disabled:opacity-40 cursor-pointer"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              {slidesDraft.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveSlide(idx)}
+                                  aria-label="Eliminar imagen del banner"
+                                  className="p-2 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Upload new banner image */}
+                      <div className="rounded-xl border border-dashed border-slate-300 bg-white p-3.5 space-y-3">
+                        <p className="text-xs font-bold text-slate-700">
+                          Agregar nueva imagen al banner
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <input
+                            type="text"
+                            value={newSlideCaption}
+                            onChange={(e) => setNewSlideCaption(e.target.value)}
+                            placeholder="Título corto (ej. Graduación 2026)"
+                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-slate-600 focus:outline-none"
+                          />
+                          <input
+                            type="text"
+                            value={newSlideTitle}
+                            onChange={(e) => setNewSlideTitle(e.target.value)}
+                            placeholder="Descripción de la imagen"
+                            className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-slate-600 focus:outline-none"
+                          />
+                        </div>
+                        <label
+                          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg ${theme.primaryBg} ${theme.primaryHoverBg} text-white text-xs font-semibold cursor-pointer`}
+                        >
+                          <Upload className="w-3.5 h-3.5 text-amber-300" />
+                          <span>
+                            {uploadingSlide
+                              ? 'Subiendo fotografía...'
+                              : 'Subir imagen JPG / PNG / WEBP'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp"
+                            disabled={uploadingSlide}
+                            onChange={(e) => {
+                              handleUploadBannerSlide(e.target.files?.[0] || null);
+                              e.target.value = '';
+                            }}
+                            className="sr-only"
+                          />
+                        </label>
+                      </div>
+                    </div>
+
+                    {/* 3. CCT, RVOE & Campus Info */}
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-4">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <h4 className={`text-xs sm:text-sm font-bold ${theme.primaryText}`}>
+                            Claves CCT, RVOE y Domicilio del Plantel
+                          </h4>
+                          <p className="text-xs text-slate-500">
+                            Actualiza las claves oficiales SEP Coahuila mostradas en cabecera, pie de página y expedientes PDF.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAddRegistration}
+                          disabled={registrationsDraft.length >= 10}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 ${theme.primaryText} text-xs font-bold cursor-pointer disabled:opacity-50 self-start sm:self-auto`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Agregar CCT / RVOE</span>
+                        </button>
+                      </div>
+
+                      <div className="space-y-2.5">
+                        {registrationsDraft.map((reg, idx) => (
+                          <div
+                            key={`reg-row-${idx}`}
+                            className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end bg-white p-3 rounded-xl border border-slate-200"
+                          >
+                            <div className="sm:col-span-5">
+                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                Clave CCT #{idx + 1}
+                              </label>
+                              <input
+                                type="text"
+                                value={reg.cct}
+                                onChange={(e) => {
+                                  const next = [...registrationsDraft];
+                                  next[idx] = { ...next[idx], cct: e.target.value };
+                                  setRegistrationsDraft(next);
+                                  setCampusConfigMessage('');
+                                }}
+                                placeholder="Ej. 05PBH0139Y"
+                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono font-bold uppercase focus:border-slate-600 focus:outline-none"
+                              />
+                            </div>
+                            <div className="sm:col-span-5">
+                              <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                                Número RVOE (opcional)
+                              </label>
+                              <input
+                                type="text"
+                                value={reg.rvoe || ''}
+                                onChange={(e) => {
+                                  const next = [...registrationsDraft];
+                                  next[idx] = { ...next[idx], rvoe: e.target.value };
+                                  setRegistrationsDraft(next);
+                                  setCampusConfigMessage('');
+                                }}
+                                placeholder="Ej. 0527197007"
+                                className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono font-bold uppercase focus:border-slate-600 focus:outline-none"
+                              />
+                            </div>
+                            <div className="sm:col-span-2 flex justify-end">
+                              {registrationsDraft.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveRegistration(idx)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-red-600 text-xs font-semibold cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Quitar</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                            Nota de RVOE / Incorporación
+                          </label>
+                          <input
+                            type="text"
+                            value={rvoeNoteDraft}
+                            onChange={(e) => {
+                              setRvoeNoteDraft(e.target.value);
+                              setCampusConfigMessage('');
+                            }}
+                            placeholder="Ej. Vigente SEP Coahuila"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium focus:border-slate-600 focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                            Aviso superior del plantel
+                          </label>
+                          <input
+                            type="text"
+                            value={topNoticeDraft}
+                            onChange={(e) => {
+                              setTopNoticeDraft(e.target.value);
+                              setCampusConfigMessage('');
+                            }}
+                            placeholder="Ej. Inscripciones abiertas"
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium focus:border-slate-600 focus:outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                          Dirección oficial del plantel
+                        </label>
+                        <input
+                          type="text"
+                          value={addressDraft}
+                          onChange={(e) => {
+                            setAddressDraft(e.target.value);
+                            setCampusConfigMessage('');
+                          }}
+                          className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium focus:border-slate-600 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {campusConfigError && (
+                      <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                        {campusConfigError}
+                      </p>
+                    )}
+                    {campusConfigMessage && (
+                      <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                        {campusConfigMessage}
+                      </p>
+                    )}
+                  </form>
+                )}
+
+                {adminSection === 'credenciales' && (
+                  <form
+                    onSubmit={handleUpdateCredentials}
+                    className="rounded-2xl bg-white border border-slate-200 shadow-xs p-5 space-y-4 max-w-2xl"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className={`w-9 h-9 rounded-lg ${theme.tintBg} border ${theme.tintBorder} flex items-center justify-center ${theme.secondaryText} shrink-0`}>
+                        <KeyRound className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h3 className={`text-sm sm:text-base font-bold ${theme.primaryText}`}>
+                          Usuario y Contraseña del Administrador
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Actualiza las credenciales para ingresar al Panel Administrador de Control Escolar.
+                        </p>
+                      </div>
+                    </div>
+
+                    {staffEnvConfigured ? (
+                      <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-4">
+                        El acceso administrativo está configurado mediante variables de entorno del servidor. Modifícalas en la configuración del proyecto si deseas cambiar el usuario o contraseña.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                          <div className="sm:col-span-2">
+                            <label
+                              htmlFor="cred-current-pass"
+                              className="block text-xs font-semibold text-slate-700 mb-1"
+                            >
+                              Contraseña actual (obligatoria para confirmar)
+                            </label>
+                            <input
+                              id="cred-current-pass"
+                              type="password"
+                              value={credCurrentPass}
+                              onChange={(e) => setCredCurrentPass(e.target.value)}
+                              placeholder="Ingresa tu contraseña actual"
+                              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-slate-600 focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="cred-new-user"
+                              className="block text-xs font-semibold text-slate-700 mb-1"
+                            >
+                              Nuevo usuario (opcional, mín. 3 caracteres)
+                            </label>
+                            <input
+                              id="cred-new-user"
+                              type="text"
+                              value={credNewUsername}
+                              onChange={(e) => setCredNewUsername(e.target.value)}
+                              placeholder={staffUsername || 'Ej. direccion'}
+                              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-slate-600 focus:outline-none"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="cred-new-pass"
+                              className="block text-xs font-semibold text-slate-700 mb-1"
+                            >
+                              Nueva contraseña (opcional, mín. 6 caracteres)
+                            </label>
+                            <input
+                              id="cred-new-pass"
+                              type="password"
+                              value={credNewPasscode}
+                              onChange={(e) => setCredNewPasscode(e.target.value)}
+                              placeholder="Mínimo 6 caracteres"
+                              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-slate-600 focus:outline-none"
+                            />
+                          </div>
+                        </div>
+
+                        {credsError && (
+                          <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                            {credsError}
+                          </p>
+                        )}
+                        {credsMessage && (
+                          <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                            {credsMessage}
+                          </p>
+                        )}
+
+                        <button
+                          type="submit"
+                          disabled={savingCreds}
+                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 ${theme.primaryText} text-xs font-bold transition-colors cursor-pointer disabled:opacity-50`}
+                        >
+                          <Save className="w-3.5 h-3.5" />
+                          <span>{savingCreds ? 'Actualizando...' : 'Actualizar credenciales'}</span>
+                        </button>
+                      </>
+                    )}
+                  </form>
+                )}
+
+                {adminSection === 'aspirantes' && (
+                  <>
                 {/* Solicitudes de Información Recibidas (desde "Solicitar información") */}
                 <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
                   <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2144,14 +3540,124 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     </>
                   )}
                 </div>
+                  </>
+                )}
               </div>
             )}
           </div>
         )}
 
         {/* TAB 1: REGISTRO RÁPIDO DE ASPIRANTE (PROSPECCIÓN) */}
-        {activeTab === 'registro' && (
-          <div className="no-print mt-6 grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        {activeTab === 'registro' && (() => {
+          const effSaltilloPa = applyCampusOverride(CAMPUSES.saltillo, campusOverrides?.saltillo).prepaAbiertaPricing;
+          const effRamosPa = applyCampusOverride(CAMPUSES['ramos-arizpe'], campusOverrides?.['ramos-arizpe']).prepaAbiertaPricing;
+          const currentPa = campus.prepaAbiertaPricing;
+          const fmtMxn = (val: number) =>
+            val.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+          return (
+          <div className="no-print mt-6 space-y-6">
+            {/* Apartado de Preparatoria Abierta (Disponible en Saltillo y Ramos Arizpe) */}
+            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+              <div className={`${theme.primaryBg} text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3`}>
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                    <GraduationCap className="w-5 h-5 text-amber-300" />
+                  </div>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                      Nueva Modalidad en Saltillo y Ramos Arizpe
+                    </p>
+                    <h3 className="text-base sm:text-lg font-bold leading-snug">
+                      Preparatoria Abierta · Plantel {campus.label}
+                    </h3>
+                  </div>
+                </div>
+                <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded-full bg-white/15 border border-white/20 text-xs font-semibold text-white whitespace-nowrap">
+                  <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+                  <span>Presencial Sabatina o En Línea</span>
+                </span>
+              </div>
+
+              <div className="p-6 space-y-5">
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  Ahora también ofrecemos <strong>Preparatoria Abierta</strong> en ambas ciudades. Consulta los costos vigentes para <strong>{campus.label}</strong> e inicia tu registro o inscripción directa en modalidad Presencial Sabatina o En Línea:
+                </p>
+
+                {/* Active Campus Prepa Abierta Cost Breakdown */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                  <div className={`rounded-xl border ${theme.tintBorder} ${theme.tintBg} p-4 flex flex-col justify-between`}>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Inscripción Presencial
+                    </p>
+                    <p className={`mt-2 text-2xl font-extrabold font-mono tabular-nums ${theme.primaryText}`}>
+                      ${fmtMxn(currentPa.inscripcionPresencial)} <span className="text-xs font-semibold">MXN</span>
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Atención y asesoría presencial en plantel {campus.label}.
+                    </p>
+                  </div>
+
+                  <div className={`rounded-xl border ${theme.tintBorder} ${theme.tintBg} p-4 flex flex-col justify-between`}>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Inscripción En Línea
+                    </p>
+                    <p className={`mt-2 text-2xl font-extrabold font-mono tabular-nums ${theme.primaryText}`}>
+                      ${fmtMxn(currentPa.inscripcionEnLinea)} <span className="text-xs font-semibold">MXN</span>
+                    </p>
+                    <p className="mt-1 text-[11px] text-slate-600">
+                      Acceso digital flexible desde cualquier lugar.
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-amber-300 bg-amber-50/70 p-4 flex flex-col justify-between">
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-900">
+                      Colegiatura Prepa Abierta Sabatina
+                    </p>
+                    <p className={`mt-2 text-2xl font-extrabold font-mono tabular-nums ${theme.primaryText}`}>
+                      ${fmtMxn(currentPa.colegiaturaSabatina)} <span className="text-xs font-semibold">MXN</span>
+                    </p>
+                    <p className="mt-1 text-[11px] text-amber-900/80">
+                      Sesiones sabatinas enfocadas en acreditar tus módulos.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Cross-city reference + Direct Prepa Abierta Registration Actions */}
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="space-y-1 text-xs text-slate-600">
+                    <p className={`font-bold ${theme.primaryText}`}>
+                      Costos oficiales en ambas ciudades:
+                    </p>
+                    <p className="tabular-nums">
+                      <strong>Saltillo:</strong> Inscripción Presencial ${fmtMxn(effSaltilloPa.inscripcionPresencial)} · En Línea ${fmtMxn(effSaltilloPa.inscripcionEnLinea)} · Colegiatura Sabatina ${fmtMxn(effSaltilloPa.colegiaturaSabatina)}
+                    </p>
+                    <p className="tabular-nums">
+                      <strong>Ramos Arizpe:</strong> Inscripción Presencial ${fmtMxn(effRamosPa.inscripcionPresencial)} · En Línea ${fmtMxn(effRamosPa.inscripcionEnLinea)} · Colegiatura Sabatina ${fmtMxn(effRamosPa.colegiaturaSabatina)}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openPrepaAbiertaEnrollment('presencial')}
+                      className={`px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 ${theme.primaryText} text-xs font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap`}
+                    >
+                      Inscribirme Prepa Abierta Sabatina
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openPrepaAbiertaEnrollment('en-linea')}
+                      className={`px-4 py-2.5 rounded-lg ${theme.primaryBg} ${theme.primaryHoverBg} text-white text-xs font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap`}
+                    >
+                      Inscribirme Prepa Abierta En Línea
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
             {/* Main Simplified Prospect Column */}
             <div className="lg:col-span-2 space-y-6">
               {activeApplicant && (
@@ -2177,7 +3683,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
-                        onClick={openEnrollmentModal}
+                        onClick={() => openEnrollmentModal()}
                         className={`px-4 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 ${theme.primaryText} text-xs sm:text-sm font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap`}
                       >
                         {activeApplicant.etapa === 'inscrito'
@@ -2228,7 +3734,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     Registro rápido de aspirante
                   </h3>
                   <p className="mt-1 text-xs sm:text-sm text-slate-600">
-                    Solo déjanos tu nombre y teléfono para brindarte información y generar tu folio. Si ya deseas formalizar tu ingreso, pulsa <strong>Inscripción</strong>.
+                    Déjanos tu nombre, teléfono y modalidad (Bachillerato o Preparatoria Abierta) para generar tu folio. Si ya deseas formalizar tu ingreso, pulsa <strong>Inscripción</strong>.
                   </p>
                 </div>
 
@@ -2250,7 +3756,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     />
                   </div>
 
-                  <div className="sm:col-span-2">
+                  <div>
                     <label
                       htmlFor="asp-tel"
                       className="block text-xs font-semibold text-slate-700 mb-1.5"
@@ -2265,6 +3771,37 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                       placeholder="844-000-0000"
                       className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm font-mono tabular-nums focus:border-slate-600 focus:outline-none"
                     />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="asp-modalidad"
+                      className="block text-xs font-semibold text-slate-700 mb-1.5"
+                    >
+                      Programa y modalidad de interés *
+                    </label>
+                    <select
+                      id="asp-modalidad"
+                      value={quickModalidad}
+                      onChange={(e) => setQuickModalidad(e.target.value)}
+                      className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-slate-600 focus:outline-none"
+                    >
+                      <option value="Presencial - Matutino">
+                        Bachillerato 2 Años · Presencial Matutino
+                      </option>
+                      <option value="Presencial - Vespertino">
+                        Bachillerato 2 Años · Presencial Vespertino
+                      </option>
+                      <option value="En línea">
+                        Bachillerato 2 Años · En línea 24/7
+                      </option>
+                      <option value="Preparatoria Abierta - Sabatina Presencial">
+                        Preparatoria Abierta · Sabatina Presencial
+                      </option>
+                      <option value="Preparatoria Abierta - En línea">
+                        Preparatoria Abierta · En línea
+                      </option>
+                    </select>
                   </div>
                 </div>
 
@@ -2281,7 +3818,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                   <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={openEnrollmentModal}
+                      onClick={() => openEnrollmentModal()}
                       className={`px-5 py-3 rounded-lg border ${theme.primaryBorder} ${theme.primaryText} hover:bg-slate-50 text-sm font-bold transition-colors cursor-pointer whitespace-nowrap`}
                     >
                       Inscripción
@@ -2378,7 +3915,9 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
               </div>
             </aside>
           </div>
-        )}
+          </div>
+          );
+        })()}
 
         {/* TAB 2: REVISIÓN DE DOCUMENTACIÓN */}
         {activeTab === 'revision' && (
@@ -2755,7 +4294,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                           onChange={(e) => setIncludePhotoAttachments(e.target.checked)}
                           className={`rounded border-slate-300 ${theme.primaryText}`}
                         />
-                        <span>Incluir fotos adjuntas en impresión</span>
+                        <span>Incluir documentos adjuntos (1 página por documento)</span>
                       </label>
 
                       {activeApplicant.etapa === 'prospecto' && (
@@ -3078,35 +4617,82 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     </div>
                   </div>
 
-                  {/* Attached Photos Print Appendix */}
-                  {includePhotoAttachments && printableImages.length > 0 && (
-                    <div className="print-break-before mt-10 pt-6 border-t-2 border-slate-300 space-y-6">
-                      <div>
-                        <h4 className={`text-sm font-bold uppercase tracking-wider ${theme.primaryText}`}>
-                          Anexo de Documentación Fotográfica Adjunta ({activeApplicant.folio})
-                        </h4>
-                        <p className="text-xs text-slate-500">
-                          Imágenes enviadas por el aspirante para cotejo en Control Escolar.
-                        </p>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-                        {printableImages.map((imgItem) => (
-                          <div
-                            key={imgItem.key}
-                            className="border border-slate-300 rounded-lg p-3 bg-white break-inside-avoid"
-                          >
-                            <p className={`text-xs font-bold ${theme.primaryText} mb-2`}>
-                              {imgItem.title}
-                            </p>
-                            <img
-                              src={imgItem.url}
-                              alt={imgItem.title}
-                              referrerPolicy="no-referrer"
-                              className="w-full max-h-72 object-contain rounded bg-slate-50"
-                            />
+                  {/* Individual Document Pages — One Dedicated Page Per Attached Document */}
+                  {includePhotoAttachments && printableAttachments.length > 0 && (
+                    <div className="mt-10 space-y-8">
+                      {printableAttachments.map((att, index) => (
+                        <article
+                          key={att.key}
+                          className="print-break-before print-doc-page border-2 border-slate-200 rounded-xl p-5 sm:p-7 bg-white flex flex-col justify-between"
+                        >
+                          <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-4 border-b-2 ${theme.primaryBorder}`}>
+                            <div>
+                              <p className={`text-[11px] font-bold uppercase tracking-wider ${theme.secondaryText}`}>
+                                Documento {index + 1} de {printableAttachments.length} · {campus.shortName}
+                              </p>
+                              <h4 className={`text-base sm:text-lg font-bold ${theme.primaryText}`}>
+                                {att.title}
+                              </h4>
+                              <p className="text-xs text-slate-600">
+                                Aspirante:{' '}
+                                <strong className="text-slate-900">
+                                  {activeApplicant.nombreCompleto}
+                                </strong>{' '}
+                                · Folio:{' '}
+                                <span className="font-mono font-bold">
+                                  {activeApplicant.folio}
+                                </span>
+                              </p>
+                            </div>
+                            <div className="text-left sm:text-right text-xs">
+                              <span className="inline-block px-2.5 py-1 rounded-md bg-slate-100 border border-slate-200 font-semibold text-slate-800">
+                                {att.statusLabel}
+                              </span>
+                              <p className="mt-1 text-[11px] font-mono text-slate-500">
+                                {att.fileName}
+                              </p>
+                            </div>
                           </div>
-                        ))}
-                      </div>
+
+                          {att.mimeType.startsWith('image/') ? (
+                            <div className="flex-1 flex items-center justify-center bg-slate-50/70 border border-slate-200 rounded-lg p-3 min-h-[380px] sm:min-h-[520px]">
+                              <img
+                                src={att.url}
+                                alt={att.title}
+                                referrerPolicy="no-referrer"
+                                className="w-full max-h-[680px] print:max-h-[215mm] object-contain mx-auto"
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex-1 flex flex-col items-center justify-center bg-slate-50 border border-dashed border-slate-300 rounded-lg p-8 text-center min-h-[380px] space-y-3">
+                              <FileText className={`w-12 h-12 ${theme.secondaryText}`} />
+                              <p className={`text-sm font-bold ${theme.primaryText}`}>
+                                Documento PDF adjunto: {att.fileName}
+                              </p>
+                              <p className="text-xs text-slate-600 max-w-md">
+                                Este documento está en formato PDF y se integra automáticamente en su propia página individual al pulsar <strong>Descargar PDF</strong> o <strong>Imprimir documentos</strong>.
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const meta = REQUIRED_DOCUMENTS.find((m) => m.key === att.key);
+                                  if (meta) handleOpenPreview(meta);
+                                }}
+                                className={`no-print inline-flex items-center gap-1.5 px-4 py-2 rounded-lg ${theme.primaryBg} ${theme.primaryHoverBg} text-white text-xs font-semibold cursor-pointer`}
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Abrir PDF en pantalla</span>
+                              </button>
+                            </div>
+                          )}
+
+                          {att.reviewerNote && (
+                            <p className="mt-3 text-xs text-slate-600 border-t border-slate-100 pt-2">
+                              <strong>Observación de Control Escolar:</strong> {att.reviewerNote}
+                            </p>
+                          )}
+                        </article>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -3347,7 +4933,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     htmlFor="enroll-modalidad"
                     className="block text-xs font-semibold text-slate-700 mb-1"
                   >
-                    Modalidad de estudio (Plan de dos años) *
+                    Programa y modalidad de estudio *
                   </label>
                   <select
                     id="enroll-modalidad"
@@ -3356,13 +4942,19 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:border-[#0B2E26] focus:outline-none"
                   >
                     <option value="Presencial - Matutino">
-                      Presencial · Turno Matutino (Plantel Centro)
+                      Bachillerato 2 Años · Presencial Turno Matutino (Plantel Centro)
                     </option>
                     <option value="Presencial - Vespertino">
-                      Presencial · Turno Vespertino (Plantel Centro)
+                      Bachillerato 2 Años · Presencial Turno Vespertino (Plantel Centro)
                     </option>
                     <option value="En línea">
-                      En línea · Plataforma Educativa 24/7
+                      Bachillerato 2 Años · En línea (Plataforma Educativa 24/7)
+                    </option>
+                    <option value="Preparatoria Abierta - Sabatina Presencial">
+                      Preparatoria Abierta · Sabatina Presencial (Inscripción ${campus.prepaAbiertaPricing.inscripcionPresencial.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / Sabatina ${campus.prepaAbiertaPricing.colegiaturaSabatina.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
+                    </option>
+                    <option value="Preparatoria Abierta - En línea">
+                      Preparatoria Abierta · En línea (Inscripción ${campus.prepaAbiertaPricing.inscripcionEnLinea.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / Sabatina ${campus.prepaAbiertaPricing.colegiaturaSabatina.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})
                     </option>
                   </select>
                 </div>

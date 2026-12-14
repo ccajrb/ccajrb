@@ -1,12 +1,15 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
   BookOpen,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   CreditCard,
   ExternalLink,
+  GraduationCap,
   LogOut,
   MapPin,
   Menu,
@@ -20,6 +23,7 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_ADVISOR_CONTACTS,
+  normalizeWebUrl,
   type AdvisorContact,
   type CampusConfig,
   type CampusId,
@@ -65,6 +69,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeSlideIndex, setActiveSlideIndex] = useState(0);
+  const [isGalleryPaused, setIsGalleryPaused] = useState(false);
   const [activeModalityIdx, setActiveModalityIdx] = useState(0);
   const [focusedSpecialtyIdx, setFocusedSpecialtyIdx] = useState(0);
 
@@ -76,7 +81,29 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
     campus.videoChapters[0]?.id || 'intro'
   );
 
-  const activeSlide = campus.communitySlides[activeSlideIndex] || campus.communitySlides[0];
+  const totalSlides = campus.communitySlides.length;
+  const safeSlideIndex = Math.min(
+    activeSlideIndex,
+    Math.max(0, totalSlides - 1)
+  );
+  const activeSlide = campus.communitySlides[safeSlideIndex] || campus.communitySlides[0];
+
+  useEffect(() => {
+    if (isGalleryPaused || totalSlides <= 1) return;
+    const timer = window.setInterval(() => {
+      setActiveSlideIndex((prev) => (prev >= totalSlides - 1 ? 0 : prev + 1));
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [isGalleryPaused, totalSlides]);
+
+  const goPrevSlide = () => {
+    setActiveSlideIndex((prev) => (prev <= 0 ? totalSlides - 1 : prev - 1));
+  };
+
+  const goNextSlide = () => {
+    setActiveSlideIndex((prev) => (prev >= totalSlides - 1 ? 0 : prev + 1));
+  };
+
   const activeModality = campus.modalities[activeModalityIdx] || campus.modalities[0];
   const focusedSpecialty =
     campus.specialties[focusedSpecialtyIdx] || campus.specialties[0];
@@ -151,41 +178,53 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
   };
 
   const primaryAdvisor = advisors[0] || DEFAULT_ADVISOR_CONTACTS[0];
+  const classesHref = normalizeWebUrl(campus.classesUrl, 'https://prepaenlinea.com.mx');
 
   return (
-    <div className="ramos-shell min-h-screen flex flex-col bg-[#FBF9F5] text-[#1C1917] selection:bg-[#12372A] selection:text-white">
+    <div className="ramos-shell min-h-screen flex flex-col bg-[#F5F7F6] text-[#111827] selection:bg-[#611232] selection:text-white">
       {/* Top Institutional Utility Bar + 3-Zone Editorial Header */}
       <div className="print:hidden w-full">
-        {/* Quiet Archival Utility Ribbon */}
-        <div className="bg-[#0E2B21] text-[#E6E1D6] border-b border-[#1D4939]">
-          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-2 flex flex-col lg:flex-row items-center justify-between gap-2 text-xs">
+        {/* Deep Gobierno Forest Green Utility Ribbon */}
+        <div className="bg-[#0C231E] text-[#F4F6F5] border-b border-[#BC955C]/35">
+          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-2.5 flex flex-col lg:flex-row items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center justify-center lg:justify-start gap-x-2.5 gap-y-1 tabular-nums">
-              <span className="font-semibold text-[#F6D38B]">
+              <span className="font-bold text-[#DDC9A3]">
                 Incorporado a la SEP Coahuila
               </span>
-              <span aria-hidden="true" className="text-[#5C8374]">·</span>
-              <span>CCT 05PBH0384I / RVOE 0527197007</span>
-              <span aria-hidden="true" className="text-[#5C8374]">·</span>
-              <span>CCT 05PBH0185J / RVOE 0527163142</span>
+              {campus.registrations.map((reg) => (
+                <React.Fragment key={`${reg.cct}-${reg.rvoe || 'sep'}`}>
+                  <span aria-hidden="true" className="text-[#BC955C]">·</span>
+                  <span className="text-white">
+                    CCT {reg.cct}
+                    {reg.rvoe ? ` / RVOE ${reg.rvoe}` : ''}
+                  </span>
+                </React.Fragment>
+              ))}
+              {campus.rvoeNote && (
+                <>
+                  <span aria-hidden="true" className="text-[#BC955C]">·</span>
+                  <span className="text-[#DDC9A3] font-medium">{campus.rvoeNote}</span>
+                </>
+              )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 tabular-nums">
+            <div className="flex flex-wrap items-center justify-center gap-x-3.5 gap-y-1 tabular-nums">
               {advisors.map((adv) => (
                 <a
                   key={adv.id}
                   href={`https://wa.me/${adv.raw}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#F6D38B] transition-colors whitespace-nowrap"
+                  className="text-[#E6DAC2] hover:text-white font-medium transition-colors whitespace-nowrap"
                 >
                   WhatsApp {adv.display}
                 </a>
               ))}
-              <span aria-hidden="true" className="text-[#5C8374]">·</span>
+              <span aria-hidden="true" className="text-[#BC955C]">·</span>
               <button
                 type="button"
                 onClick={() => onSelectCampus('saltillo')}
-                className="text-[#C7DCD2] hover:text-white underline underline-offset-4 transition-colors cursor-pointer whitespace-nowrap"
+                className="px-2.5 py-1 rounded-md bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/45 text-white font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 Ir a Campus Saltillo
               </button>
@@ -193,9 +232,9 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
           </div>
         </div>
 
-        {/* Sticky 3-Zone Header (Brand Wordmark | 5 Single-Line Nav Links | 1 Primary CTA) */}
-        <header className="sticky top-0 z-40 bg-[#FBF9F5]/95 backdrop-blur-md border-b border-[#E4DDD0]">
-          <div className="max-w-[1360px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
+        {/* Sticky 3-Zone Dark Forest Header (Matches Reference Top Nav + Guinda Accent) */}
+        <header className="sticky top-0 z-40 bg-[#13322B]/95 backdrop-blur-md border-b-4 border-[#611232] shadow-md">
+          <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4 xl:gap-6">
             {/* Zone 1: Brand Mark */}
             <a
               href="#inicio"
@@ -203,22 +242,22 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 e.preventDefault();
                 scrollToSection('inicio');
               }}
-              className="flex items-center gap-3 shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#12372A]"
+              className="flex items-center gap-2.5 shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#DDC9A3]"
             >
               <SchoolCrest
-                className="w-10 h-10 shrink-0"
+                className="w-9 h-9 sm:w-10 sm:h-10 shrink-0 rounded-full bg-white p-0.5 shadow-sm"
                 logoSrc={campus.logo}
                 alt={campus.logoAlt}
               />
-              <span className="ramos-display font-semibold text-base sm:text-lg tracking-tight text-[#12372A] whitespace-nowrap shrink-0">
+              <span className="ramos-display font-bold text-sm sm:text-base xl:text-lg tracking-tight text-white whitespace-nowrap shrink-0">
                 Colegio de Bachilleres de Ramos Arizpe
               </span>
             </a>
 
-            {/* Zone 2: 5 Concise Single-Line Nav Links */}
+            {/* Zone 2: Concise Single-Line White Nav Links */}
             <nav
               aria-label="Navegación principal"
-              className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#4A463E]"
+              className="hidden lg:flex items-center gap-4 xl:gap-6 text-[13px] xl:text-sm font-medium text-white/90"
             >
               <a
                 href="#modalidades"
@@ -226,7 +265,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   e.preventDefault();
                   scrollToSection('modalidades');
                 }}
-                className="hover:text-[#12372A] transition-colors whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#B45309]"
+                className="hover:text-[#DDC9A3] transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-[#BC955C]"
               >
                 Modalidades
               </a>
@@ -236,7 +275,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   e.preventDefault();
                   scrollToSection('especialidades');
                 }}
-                className="hover:text-[#12372A] transition-colors whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#B45309]"
+                className="hover:text-[#DDC9A3] transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-[#BC955C]"
               >
                 Especialidades
               </a>
@@ -246,21 +285,21 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   e.preventDefault();
                   scrollToSection('registro-aspirantes');
                 }}
-                className="hover:text-[#12372A] transition-colors whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#B45309]"
+                className="hover:text-[#DDC9A3] transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-[#BC955C]"
               >
                 Admisión
               </a>
               <button
                 type="button"
                 onClick={onOpenPayment}
-                className="hover:text-[#12372A] transition-colors whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#B45309] cursor-pointer"
+                className="hover:text-[#DDC9A3] transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-[#BC955C] cursor-pointer"
               >
                 Pago en línea
               </button>
               <button
                 type="button"
                 onClick={onOpenAdmin}
-                className="hover:text-[#12372A] font-semibold text-[#12372A] transition-colors whitespace-nowrap shrink-0 py-1 border-b border-transparent hover:border-[#B45309] cursor-pointer"
+                className="text-[#DDC9A3] hover:text-white font-semibold transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-[#DDC9A3] cursor-pointer"
               >
                 Administrador
               </button>
@@ -268,7 +307,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 <button
                   type="button"
                   onClick={onAdminLogout}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 hover:text-red-800 whitespace-nowrap shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#611232] hover:bg-[#821843] text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Salir</span>
@@ -276,12 +315,24 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
               )}
             </nav>
 
-            {/* Zone 3: Single Primary Action */}
-            <div className="flex items-center gap-3 shrink-0">
+            {/* Zone 3: Student Classes Portal (Jade Turquoise) + Primary CTA (Champagne Gold) */}
+            <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={classesHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Portal de clases para alumnos activos (${classesHref})`}
+                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2 text-xs font-bold text-white bg-[#00897B] hover:bg-[#00695C] rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0"
+              >
+                <GraduationCap className="w-3.5 h-3.5 text-white shrink-0" />
+                <span>Entrar a clases</span>
+                <ExternalLink className="w-3 h-3 hidden sm:inline shrink-0 opacity-90" />
+              </a>
+
               <button
                 type="button"
                 onClick={() => onOpenInquiry()}
-                className="hidden sm:inline-flex items-center justify-center px-5 py-2.5 text-xs font-semibold text-white bg-[#12372A] hover:bg-[#0B251C] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden sm:inline-flex items-center justify-center px-4 py-2 text-xs font-bold text-[#0C231E] bg-[#DDC9A3] hover:bg-[#CBB386] rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 Solicitar informes
               </button>
@@ -289,7 +340,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((prev) => !prev)}
-                className="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-lg text-[#1C1917] hover:bg-[#EFEAE0] transition-colors cursor-pointer"
+                className="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-lg text-white hover:bg-white/10 transition-colors cursor-pointer"
                 aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
                 aria-expanded={mobileMenuOpen}
               >
@@ -300,14 +351,27 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
 
           {/* Mobile Drawer */}
           {mobileMenuOpen && (
-            <div className="lg:hidden bg-[#FBF9F5] border-t border-[#E4DDD0] px-5 py-4 space-y-1.5">
+            <div className="lg:hidden bg-[#0F2923] border-t border-[#BC955C]/30 px-5 py-4 space-y-1.5 shadow-lg text-white">
+              <a
+                href={classesHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-bold text-white bg-[#00897B] hover:bg-[#00695C] rounded-lg"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <GraduationCap className="w-4 h-4" />
+                  <span>Entrar a clases (Alumnos activos)</span>
+                </span>
+                <ExternalLink className="w-4 h-4 shrink-0" />
+              </a>
               <a
                 href="#modalidades"
                 onClick={(e) => {
                   e.preventDefault();
                   scrollToSection('modalidades');
                 }}
-                className="block px-3 py-2.5 text-sm font-medium text-[#1C1917] hover:bg-[#EFEAE0] rounded-lg"
+                className="block px-3 py-2.5 text-sm font-semibold text-white/95 hover:bg-white/10 rounded-lg"
               >
                 Modalidades
               </a>
@@ -317,7 +381,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   e.preventDefault();
                   scrollToSection('especialidades');
                 }}
-                className="block px-3 py-2.5 text-sm font-medium text-[#1C1917] hover:bg-[#EFEAE0] rounded-lg"
+                className="block px-3 py-2.5 text-sm font-semibold text-white/95 hover:bg-white/10 rounded-lg"
               >
                 Especialidades
               </a>
@@ -327,7 +391,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   e.preventDefault();
                   scrollToSection('registro-aspirantes');
                 }}
-                className="block px-3 py-2.5 text-sm font-medium text-[#1C1917] hover:bg-[#EFEAE0] rounded-lg"
+                className="block px-3 py-2.5 text-sm font-semibold text-white/95 hover:bg-white/10 rounded-lg"
               >
                 Admisión y Expediente
               </a>
@@ -337,7 +401,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   setMobileMenuOpen(false);
                   onOpenPayment();
                 }}
-                className="w-full text-left px-3 py-2.5 text-sm font-medium text-[#1C1917] hover:bg-[#EFEAE0] rounded-lg cursor-pointer"
+                className="w-full text-left px-3 py-2.5 text-sm font-semibold text-[#DDC9A3] hover:bg-white/10 rounded-lg cursor-pointer"
               >
                 Pago en línea
               </button>
@@ -347,7 +411,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   setMobileMenuOpen(false);
                   onOpenAdmin();
                 }}
-                className="w-full text-left px-3 py-2.5 text-sm font-semibold text-[#12372A] hover:bg-[#EFEAE0] rounded-lg cursor-pointer"
+                className="w-full text-left px-3 py-2.5 text-sm font-bold text-white hover:bg-white/10 rounded-lg cursor-pointer"
               >
                 Panel Administrador
               </button>
@@ -358,7 +422,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                     setMobileMenuOpen(false);
                     onAdminLogout();
                   }}
-                  className="w-full text-left px-3 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 rounded-lg cursor-pointer"
+                  className="w-full text-left px-3 py-2.5 text-sm font-bold text-rose-200 hover:bg-[#611232] rounded-lg cursor-pointer"
                 >
                   Cerrar sesión
                 </button>
@@ -370,7 +434,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                     setMobileMenuOpen(false);
                     onOpenInquiry();
                   }}
-                  className="w-full px-4 py-3 text-sm font-semibold text-white bg-[#12372A] hover:bg-[#0B251C] rounded-lg transition-colors cursor-pointer"
+                  className="w-full px-4 py-3 text-sm font-bold text-[#0C231E] bg-[#DDC9A3] hover:bg-[#CBB386] rounded-lg transition-colors cursor-pointer"
                 >
                   Solicitar informes
                 </button>
@@ -382,117 +446,169 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
 
       <main className="flex-1">
         <div className="print:hidden">
-          {/* SECTION 1: ASYMMETRIC EDITORIAL BROADSHEET HERO */}
+          {/* SECTION 1: PURE WHITE & GUINDA INSTITUTIONAL HERO (Inspired by Reference Banner) */}
           <section
             id="inicio"
-            className="relative bg-[#FBF9F5] border-b border-[#E4DDD0] overflow-hidden"
+            className="relative bg-white text-[#111827] border-b-[6px] border-[#611232] overflow-hidden"
           >
-            {/* Subtle architectural botanical drafting grid */}
+            {/* Subtle ornamental filigree grid + right-side Guinda architectural ribbon */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,rgba(18,55,42,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(18,55,42,0.035)_1px,transparent_1px)] bg-[size:48px_48px]"
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(188,149,92,0.10),transparent_45%),linear-gradient(to_right,rgba(97,18,50,0.035)_1px,transparent_1px),linear-gradient(to_bottom,rgba(97,18,50,0.035)_1px,transparent_1px)] bg-[size:100%_100%,48px_48px,48px_48px]"
+            />
+            <div
+              aria-hidden="true"
+              className="pointer-events-none hidden xl:block absolute top-0 bottom-0 right-0 w-6 z-10 bg-gradient-to-b from-[#611232] via-[#801942] to-[#4E0D27]"
             />
 
-            <div className="relative max-w-[1360px] mx-auto px-5 sm:px-8 py-12 lg:py-16">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-                {/* Left Column: Editorial Thesis & Actions */}
-                <div className="lg:col-span-6 flex flex-col justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-medium tracking-wider uppercase text-[#78716C]">
-                      <span>Ramos Arizpe, Coahuila</span>
-                      <span aria-hidden="true">·</span>
-                      <span>COBARA</span>
-                      <span aria-hidden="true">·</span>
-                      <span>Inscripciones Abiertas</span>
-                    </div>
-
+            {/* Full-Width Tall Centered Institutional Masthead (Large & Centered Both Horizontally and Vertically) */}
+            <div className="relative border-b-[5px] border-[#611232] bg-gradient-to-b from-white/70 via-white/50 to-[#FAF6F8]/80">
+              <div className="max-w-[1360px] mx-auto px-5 sm:px-10 min-h-[210px] sm:min-h-[250px] lg:min-h-[290px] py-10 sm:py-12 flex flex-col items-center justify-center text-center">
+                <div className="flex flex-col md:flex-row items-center justify-center gap-5 sm:gap-7 max-w-6xl mx-auto">
+                  <SchoolCrest
+                    className="w-20 h-20 sm:w-24 sm:h-24 lg:w-28 lg:h-28 shrink-0 rounded-full border-[3px] border-[#BC955C] bg-white p-1.5 shadow-md"
+                    logoSrc={campus.logo}
+                    alt={campus.logoAlt}
+                  />
+                  <div className="flex flex-col items-center text-center">
                     <h1
-                      className="mt-5 ramos-display font-semibold text-[#12372A] tracking-tight leading-[1.08]"
+                      className="ramos-display font-extrabold uppercase text-[#611232] tracking-tight leading-[1.06]"
                       style={{
-                        fontSize: 'clamp(2.25rem, 3.8vw, 3.5rem)',
+                        fontSize: 'clamp(2.15rem, 4.5vw, 4.05rem)',
                         textWrap: 'balance',
                       }}
                     >
-                      Preparatoria en dos años con formación técnica y seguimiento escolar real.
+                      Colegio de Bachilleres de Ramos Arizpe
                     </h1>
+                    <div
+                      aria-hidden="true"
+                      className="mt-4 w-36 sm:w-52 h-1 rounded-full bg-gradient-to-r from-[#BC955C] via-[#611232] to-[#BC955C]"
+                    />
+                    <div className="mt-3.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs sm:text-sm lg:text-base font-bold uppercase tracking-[0.14em] text-[#13322B]">
+                      <span>Ramos Arizpe, Coahuila</span>
+                      <span aria-hidden="true" className="text-[#BC955C]">·</span>
+                      <span className="text-[#8C6D3F]">{campus.shortName}</span>
+                      <span aria-hidden="true" className="text-[#BC955C]">·</span>
+                      <span className="text-[#00796B]">{campus.topNotice}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
 
-                    <p className="mt-5 text-base sm:text-lg text-[#44403C] leading-relaxed max-w-xl">
-                      En el <strong className="font-semibold text-[#12372A]">Colegio de Bachilleres de Ramos Arizpe</strong> acompañamos a cada estudiante dentro y fuera del aula: clases presenciales o en línea, aplicación de asistencia en tiempo real para padres y cuatro especialidades técnicas al graduarte.
-                    </p>
+            <div className="relative max-w-[1360px] mx-auto px-5 sm:px-8 py-10 lg:py-14">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+                {/* Left Column: Highlighted Copy & Multi-Color CTAs */}
+                <div className="lg:col-span-6 flex flex-col justify-between">
+                  <div>
+                    <h2
+                      className="ramos-display font-bold text-[#611232] tracking-tight leading-[1.08]"
+                      style={{
+                        fontSize: 'clamp(1.95rem, 3.2vw, 2.95rem)',
+                        textWrap: 'balance',
+                      }}
+                    >
+                      Preparatoria en dos años con{' '}
+                      <span className="text-[#13322B]">formación técnica</span> y{' '}
+                      <span className="text-[#00796B]">seguimiento escolar real</span>.
+                    </h2>
 
-                    <div className="mt-8 flex flex-wrap items-center gap-4">
+                    {/* Framed high-contrast lead text ("a fondo texto") */}
+                    <div className="mt-5 rounded-xl bg-[#F4F7F6] border-l-4 border-[#611232] px-5 py-4 shadow-xs">
+                      <p className="text-base sm:text-lg text-[#1F2937] leading-relaxed">
+                        En el <strong className="font-bold text-[#611232]">Colegio de Bachilleres de Ramos Arizpe</strong> acompañamos a cada estudiante dentro y fuera del aula: clases presenciales o en línea, aplicación de asistencia en tiempo real para padres y cuatro especialidades técnicas al graduarte.
+                      </p>
+                    </div>
+
+                    {/* Varied Vivid Buttons Aligned with Reference Palette (Guinda / Forest Pine / Jade Turquoise) */}
+                    <div className="mt-8 flex flex-wrap items-center gap-3.5">
                       <button
                         type="button"
                         onClick={onScrollToRegistration}
-                        className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg bg-[#12372A] hover:bg-[#0B251C] text-white text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-2.5 px-6 py-3.5 rounded-lg bg-[#611232] hover:bg-[#821843] text-white text-sm font-bold shadow-md transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <span>Iniciar Pre-registro</span>
-                        <ArrowRight className="w-4 h-4" />
+                        <ArrowRight className="w-4 h-4 text-[#DDC9A3]" />
                       </button>
 
                       <button
                         type="button"
                         onClick={onOpenPayment}
-                        className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg border border-[#D4CCB8] bg-[#F3EFE6] hover:bg-[#EAE3D5] text-[#1C1917] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg bg-[#13322B] hover:bg-[#0C231E] text-white text-sm font-bold shadow-md transition-colors cursor-pointer whitespace-nowrap"
                       >
-                        <CreditCard className="w-4 h-4 text-[#9A3412]" />
+                        <CreditCard className="w-4 h-4 text-[#DDC9A3]" />
                         <span>Consultar cuotas y pagos</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenInquiry()}
+                        className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg bg-[#00897B] hover:bg-[#00695C] text-white text-sm font-bold shadow-md transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <MessageCircle className="w-4 h-4 text-white" />
+                        <span>Hablar con asesor</span>
                       </button>
                     </div>
                   </div>
 
                   {/* Institutional Credential Strip */}
-                  <div className="mt-10 pt-6 border-t border-[#E4DDD0] grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  <div className="mt-8 rounded-xl bg-[#FAF8F9] border border-[#611232]/25 p-5 grid grid-cols-1 sm:grid-cols-2 gap-6 shadow-2xs">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#611232]">
                         Plantel Centro
                       </p>
-                      <p className="mt-1 text-sm font-medium text-[#1C1917] leading-snug">
-                        Manuel Acuña 102, esquina con Ocampo, Centro, Ramos Arizpe, Coahuila.
+                      <p className="mt-1.5 text-sm font-semibold text-[#13322B] leading-snug">
+                        {campus.address}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#78716C]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#8C6D3F]">
                         Validez Oficial SEP Coahuila
                       </p>
-                      <p className="mt-1 font-mono tabular-nums text-xs text-[#1C1917] leading-relaxed">
-                        CCT 05PBH0384I · RVOE 0527197007
-                        <br />
-                        CCT 05PBH0185J · RVOE 0527163142
-                      </p>
+                      <div className="mt-1.5 font-mono tabular-nums text-xs text-[#1F2937] leading-relaxed space-y-0.5">
+                        {campus.registrations.map((reg) => (
+                          <p key={`hero-${reg.cct}-${reg.rvoe || 'sep'}`}>
+                            CCT {reg.cct}
+                            {reg.rvoe ? ` · RVOE ${reg.rvoe}` : ''}
+                          </p>
+                        ))}
+                        {campus.rvoeNote && (
+                          <p className="text-[#611232] font-bold">{campus.rvoeNote}</p>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                {/* Right Column: Institutional Video Broadsheet Frame */}
+                {/* Right Column: Framed Institutional Video Card (White + Guinda + Forest Green) */}
                 <div
                   id="video-institucional"
-                  className="lg:col-span-6 flex flex-col rounded-2xl bg-[#F3EFE6] border border-[#DFD8CA] p-4 sm:p-5"
+                  className="lg:col-span-6 flex flex-col rounded-2xl bg-white border border-[#611232]/30 border-t-4 border-t-[#611232] p-4 sm:p-5 shadow-xl"
                 >
-                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#DFD8CA]">
-                    <div className="text-xs text-[#57534E]">
-                      <span className="font-semibold text-[#12372A]">Video informativo</span>
-                      <span aria-hidden="true" className="mx-2">·</span>
-                      <span>¿Por qué inscribirte en COBARA?</span>
+                  <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E5E7EB]">
+                    <div className="text-xs text-[#374151]">
+                      <span className="font-bold text-[#611232]">Video informativo</span>
+                      <span aria-hidden="true" className="mx-2 text-[#BC955C]">·</span>
+                      <span className="font-medium text-[#13322B]">¿Por qué inscribirte en COBARA?</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
                         onClick={handleToggleMute}
                         aria-label={isMuted ? 'Activar audio' : 'Silenciar audio'}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-[#DFD8CA] text-xs font-medium text-[#1C1917] hover:bg-[#FBF9F5] transition-colors cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#13322B] hover:bg-[#0C231E] text-xs font-bold text-white transition-colors cursor-pointer whitespace-nowrap"
                       >
                         {isMuted ? (
-                          <VolumeX className="w-3.5 h-3.5 text-[#9A3412]" />
+                          <VolumeX className="w-3.5 h-3.5 text-[#DDC9A3]" />
                         ) : (
-                          <Volume2 className="w-3.5 h-3.5 text-[#12372A]" />
+                          <Volume2 className="w-3.5 h-3.5 text-[#4FD1C5]" />
                         )}
                         <span>{isMuted ? 'Activar voz' : 'Voz activa'}</span>
                       </button>
                     </div>
                   </div>
 
-                  <div className="relative mt-4 aspect-video w-full overflow-hidden rounded-xl bg-[#0E2B21] border border-[#DFD8CA]">
+                  <div className="relative mt-4 aspect-video w-full overflow-hidden rounded-xl bg-[#0C231E] border border-[#611232]/25">
                     <video
                       ref={videoRef}
                       src={campus.videoSrc}
@@ -508,10 +624,10 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                     />
 
                     {!isPlaying && (
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent flex flex-col justify-end p-5">
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-transparent flex flex-col justify-end p-5">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div className="text-white">
-                            <p className="text-xs font-medium text-[#F6D38B]">
+                            <p className="text-xs font-bold text-[#DDC9A3]">
                               Presentación institucional · Ramos Arizpe
                             </p>
                             <p className="ramos-display text-lg font-semibold leading-snug">
@@ -521,7 +637,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                           <button
                             type="button"
                             onClick={handleTogglePlay}
-                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#F6D38B] hover:bg-[#F2C464] text-[#0E2B21] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#DDC9A3] hover:bg-[#CBB386] text-[#0C231E] text-xs font-bold shadow-md transition-colors cursor-pointer whitespace-nowrap"
                           >
                             <Play className="w-4 h-4 fill-current" />
                             <span>Reproducir video</span>
@@ -535,7 +651,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                         type="button"
                         onClick={handleTogglePlay}
                         aria-label="Pausar video"
-                        className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-black/75 text-white text-xs font-medium hover:bg-black/90 transition-colors cursor-pointer"
+                        className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#611232] hover:bg-[#821843] text-white text-xs font-bold transition-colors cursor-pointer"
                       >
                         <Pause className="w-3.5 h-3.5" />
                         <span>Pausar</span>
@@ -544,11 +660,11 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   </div>
 
                   {/* Interactive Chapter Rail */}
-                  <div className="mt-4 pt-3 border-t border-[#DFD8CA]">
-                    <p className="text-xs font-semibold text-[#57534E] mb-2.5">
+                  <div className="mt-4 pt-3 border-t border-[#E5E7EB]">
+                    <p className="text-xs font-bold text-[#13322B] mb-2.5">
                       Saltar a capítulo del video:
                     </p>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       {campus.videoChapters.map((chap) => {
                         const isActive = activeChapterId === chap.id;
                         return (
@@ -556,10 +672,10 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                             key={chap.id}
                             type="button"
                             onClick={() => handleJumpToChapter(chap.time, chap.id)}
-                            className={`px-2.5 py-2 rounded-md text-left text-[11px] font-medium transition-colors cursor-pointer truncate ${
+                            className={`px-2.5 py-2 rounded-md text-left text-[11px] font-semibold transition-colors cursor-pointer truncate ${
                               isActive
-                                ? 'bg-[#12372A] text-white'
-                                : 'bg-white border border-[#DFD8CA] text-[#44403C] hover:border-[#12372A]'
+                                ? 'bg-[#611232] text-white shadow-sm'
+                                : 'bg-[#F5F7F6] border border-[#D1D5DB] text-[#13322B] hover:border-[#611232] hover:text-[#611232]'
                             }`}
                             title={chap.label}
                           >
@@ -574,40 +690,40 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
             </div>
           </section>
 
-          {/* SECTION 2: 4-COLUMN INSTITUTIONAL LEDGER + CURATED GALLERY */}
-          <section className="bg-[#F3EFE6]/75 border-b border-[#E4DDD0]">
+          {/* SECTION 2: CLEAN PEARL PROOF LEDGER + CURATED GALLERY */}
+          <section className="bg-[#F5F7F6] border-b border-[#D1D5DB]">
             <div className="max-w-[1360px] mx-auto px-5 sm:px-8">
               {/* Operational Proof Ledger */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#DFD8CA] border-b border-[#DFD8CA]">
+              <div className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#D1D5DB] border-b border-[#D1D5DB]">
                 <div className="py-7 sm:px-6 first:pl-0">
-                  <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#12372A]">
+                  <p className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#611232]">
                     2 Años
                   </p>
-                  <p className="mt-1 text-xs sm:text-sm text-[#57534E]">
+                  <p className="mt-1 text-xs sm:text-sm text-[#374151]">
                     Ruta escolar concentrada incorporada a SEP Coahuila
                   </p>
                 </div>
                 <div className="py-7 px-4 sm:px-6">
-                  <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#12372A]">
+                  <p className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#13322B]">
                     4 de 5
                   </p>
-                  <p className="mt-1 text-xs sm:text-sm text-[#57534E]">
+                  <p className="mt-1 text-xs sm:text-sm text-[#374151]">
                     Especialidades técnicas incluidas al egresar
                   </p>
                 </div>
                 <div className="py-7 sm:px-6">
-                  <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#12372A]">
+                  <p className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#00796B]">
                     24 / 7
                   </p>
-                  <p className="mt-1 text-xs sm:text-sm text-[#57534E]">
+                  <p className="mt-1 text-xs sm:text-sm text-[#374151]">
                     Clases publicadas todos los días para repaso
                   </p>
                 </div>
                 <div className="py-7 px-4 sm:px-6 last:pr-0">
-                  <p className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#9A3412]">
+                  <p className="font-mono tabular-nums text-2xl sm:text-3xl font-bold text-[#8C6D3F]">
                     Sin examen
                   </p>
-                  <p className="mt-1 text-xs sm:text-sm text-[#57534E]">
+                  <p className="mt-1 text-xs sm:text-sm text-[#374151]">
                     Curso de nivelación durante las primeras 3 semanas de agosto
                   </p>
                 </div>
@@ -616,62 +732,122 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
               {/* Asymmetric Gallery & Curated Institutional Index */}
               <div className="py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                 <div className="lg:col-span-7">
-                  <figure>
-                    <div className="aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#DFD8CA] bg-[#12372A]">
-                      <img
-                        src={activeSlide.image}
-                        alt={activeSlide.title}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
+                  <figure
+                    onMouseEnter={() => setIsGalleryPaused(true)}
+                    onMouseLeave={() => setIsGalleryPaused(false)}
+                  >
+                    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border-2 border-[#611232]/30 bg-[#0C231E] shadow-md">
+                      <div
+                        className="flex h-full w-full transition-transform duration-700 ease-in-out"
+                        style={{ transform: `translateX(-${safeSlideIndex * 100}%)` }}
+                      >
+                        {campus.communitySlides.map((slide) => (
+                          <div key={slide.id} className="w-full h-full shrink-0">
+                            <img
+                              src={slide.image}
+                              alt={slide.title}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover"
+                            />
+                          </div>
+                        ))}
+                      </div>
+
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/55 via-black/15 to-transparent"
                       />
+
+                      <button
+                        type="button"
+                        onClick={goPrevSlide}
+                        aria-label="Imagen anterior"
+                        className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#611232] shadow-md flex items-center justify-center transition-transform duration-150 hover:scale-105 cursor-pointer"
+                      >
+                        <ChevronLeft className="w-5 h-5" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={goNextSlide}
+                        aria-label="Siguiente imagen"
+                        className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-white/95 hover:bg-white text-[#611232] shadow-md flex items-center justify-center transition-transform duration-150 hover:scale-105 cursor-pointer"
+                      >
+                        <ChevronRight className="w-5 h-5" />
+                      </button>
+
+                      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2">
+                        {campus.communitySlides.map((slide, idx) => {
+                          const isActive = idx === safeSlideIndex;
+                          return (
+                            <button
+                              key={slide.id}
+                              type="button"
+                              aria-label={`Ver fotografía ${idx + 1}: ${slide.title}`}
+                              onClick={() => setActiveSlideIndex(idx)}
+                              className={`h-2.5 rounded-full transition-all duration-200 cursor-pointer ${
+                                isActive
+                                  ? 'w-6 bg-[#DDC9A3]'
+                                  : 'w-2.5 bg-white/60 hover:bg-white'
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
                     </div>
-                    <figcaption className="mt-3 flex items-center justify-between gap-4 text-xs text-[#57534E] font-mono tabular-nums">
+                    <figcaption className="mt-3 flex items-center justify-between gap-4 text-xs text-[#374151] font-mono tabular-nums">
                       <span>
-                        Fig. 0{activeSlideIndex + 1} — {activeSlide.caption}
+                        Fig. 0{safeSlideIndex + 1} — {activeSlide.caption}
                       </span>
-                      <span>COBARA · Ramos Arizpe</span>
+                      <span>{campus.shortName} · Ramos Arizpe</span>
                     </figcaption>
                   </figure>
                 </div>
 
                 <div className="lg:col-span-5 space-y-6">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#9A3412]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#611232]">
                       Vida Escolar y Respaldo
                     </p>
-                    <h2 className="mt-2 ramos-display text-2xl sm:text-3xl font-semibold text-[#12372A] leading-tight">
+                    <h2 className="mt-2 ramos-display text-2xl sm:text-3xl font-bold text-[#13322B] leading-tight">
                       Tranquilidad para las familias de Ramos Arizpe
                     </h2>
                   </div>
 
-                  <div className="divide-y divide-[#DFD8CA] border-y border-[#DFD8CA]">
+                  <div
+                    className="divide-y divide-[#D1D5DB] border-y border-[#D1D5DB]"
+                    onMouseEnter={() => setIsGalleryPaused(true)}
+                    onMouseLeave={() => setIsGalleryPaused(false)}
+                  >
                     {campus.communitySlides.map((slide, idx) => {
-                      const isCurrent = idx === activeSlideIndex;
+                      const isCurrent = idx === safeSlideIndex;
                       return (
                         <button
                           key={slide.id}
                           type="button"
                           onClick={() => setActiveSlideIndex(idx)}
-                          className={`w-full py-3.5 px-3 text-left flex items-start gap-4 transition-colors cursor-pointer ${
-                            isCurrent ? 'bg-white' : 'hover:bg-white/60'
+                          className={`w-full py-3.5 px-3.5 text-left flex items-start gap-4 transition-colors cursor-pointer ${
+                            isCurrent
+                              ? 'bg-white border-l-4 border-[#611232] shadow-2xs'
+                              : 'hover:bg-white/70'
                           }`}
                         >
                           <span
-                            className={`font-mono tabular-nums text-xs font-semibold pt-0.5 ${
-                              isCurrent ? 'text-[#9A3412]' : 'text-[#78716C]'
+                            className={`font-mono tabular-nums text-xs font-bold pt-0.5 ${
+                              isCurrent ? 'text-[#611232]' : 'text-[#6B7280]'
                             }`}
                           >
                             0{idx + 1}
                           </span>
                           <div className="min-w-0">
                             <p
-                              className={`text-sm font-semibold ${
-                                isCurrent ? 'text-[#12372A]' : 'text-[#44403C]'
+                              className={`text-sm font-bold ${
+                                isCurrent ? 'text-[#13322B]' : 'text-[#374151]'
                               }`}
                             >
                               {slide.caption}
                             </p>
-                            <p className="mt-0.5 text-xs text-[#57534E] leading-relaxed">
+                            <p className="mt-0.5 text-xs text-[#4B5563] leading-relaxed">
                               {slide.title}
                             </p>
                           </div>
@@ -680,11 +856,11 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                     })}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
+                  <div className="flex flex-wrap items-center gap-3 text-xs font-bold">
                     <button
                       type="button"
                       onClick={() => onOpenInfoModal('plataforma')}
-                      className="inline-flex items-center gap-1.5 text-[#12372A] hover:text-[#9A3412] underline underline-offset-4 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#00897B] hover:bg-[#00695C] text-white transition-colors cursor-pointer"
                     >
                       <BookOpen className="w-3.5 h-3.5" />
                       <span>Cómo funciona nuestra plataforma y app</span>
@@ -692,9 +868,9 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                     <button
                       type="button"
                       onClick={() => onOpenInfoModal('compromisos')}
-                      className="inline-flex items-center gap-1.5 text-[#12372A] hover:text-[#9A3412] underline underline-offset-4 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#611232] hover:bg-[#821843] text-white transition-colors cursor-pointer"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#DDC9A3]" />
                       <span>Compromisos con tu familia</span>
                     </button>
                   </div>
@@ -703,29 +879,29 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
             </div>
           </section>
 
-          {/* SECTION 3: DARK BOTANICAL FOREST BAND — MODALITIES & FAMILY COMMITMENTS */}
+          {/* SECTION 3: DEEP GOBIERNO FOREST PINE BAND — MODALITIES & FAMILY COMMITMENTS */}
           <section
             id="modalidades"
-            className="bg-[#102E23] text-[#FBF9F5] border-b border-[#0A1F18]"
+            className="bg-gradient-to-b from-[#0C231E] via-[#13322B] to-[#0B1E19] text-white border-b-4 border-[#611232]"
           >
             <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20">
               {/* Interactive Modality Selector + Showcase */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
                 <div className="lg:col-span-5 space-y-6">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#F6D38B]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#DDC9A3]">
                       Modalidades de Estudio
                     </p>
-                    <h2 className="mt-2 ramos-display text-3xl sm:text-4xl font-semibold text-white leading-tight">
+                    <h2 className="mt-2 ramos-display text-3xl sm:text-4xl font-bold text-white leading-tight">
                       Tres rutas para concluir la preparatoria en tiempo y forma
                     </h2>
-                    <p className="mt-3 text-sm sm:text-base text-[#C7DCD2] leading-relaxed">
+                    <p className="mt-3 text-sm sm:text-base text-[#D1DCD9] leading-relaxed">
                       Elige el formato que mejor se adapte a tu ritmo diario, con docentes calificados y la misma validez oficial en Coahuila.
                     </p>
                   </div>
 
                   {/* Clean Tabbed Modality Selector */}
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {campus.modalities.map((mod, idx) => {
                       const active = idx === activeModalityIdx;
                       return (
@@ -735,21 +911,21 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                           onClick={() => setActiveModalityIdx(idx)}
                           className={`w-full text-left p-4 rounded-xl border transition-colors cursor-pointer ${
                             active
-                              ? 'bg-[#174031] border-[#F6D38B]/60 text-white'
-                              : 'bg-[#0C251C] border-white/10 text-[#C7DCD2] hover:border-white/25'
+                              ? 'bg-[#1D443B] border-[#DDC9A3] text-white shadow-md'
+                              : 'bg-[#0B1E19] border-[#BC955C]/25 text-[#D1DCD9] hover:border-[#DDC9A3]/60'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-3">
-                            <span className="font-mono tabular-nums text-xs text-[#F6D38B]">
+                            <span className="font-mono tabular-nums text-xs font-bold text-[#DDC9A3]">
                               0{idx + 1} · {mod.title}
                             </span>
                             <ArrowRight
                               className={`w-4 h-4 transition-transform ${
-                                active ? 'translate-x-0 text-[#F6D38B]' : 'opacity-50'
+                                active ? 'translate-x-0 text-[#DDC9A3]' : 'opacity-50'
                               }`}
                             />
                           </div>
-                          <p className="mt-1.5 text-sm leading-relaxed text-[#E6E1D6]">
+                          <p className="mt-1.5 text-sm leading-relaxed text-[#E9F0EE]">
                             {mod.description}
                           </p>
                         </button>
@@ -759,8 +935,8 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 </div>
 
                 {/* Active Modality Detail Panel */}
-                <div className="lg:col-span-7 rounded-2xl bg-[#0C251C] border border-white/15 overflow-hidden">
-                  <div className="aspect-[16/9] w-full overflow-hidden bg-[#081A14]">
+                <div className="lg:col-span-7 rounded-2xl bg-[#0B1E19] border-2 border-[#BC955C]/35 overflow-hidden shadow-xl">
+                  <div className="aspect-[16/9] w-full overflow-hidden bg-[#071410]">
                     <img
                       src={activeModality.image}
                       alt={activeModality.title}
@@ -770,35 +946,35 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   </div>
                   <div className="p-6 sm:p-8 space-y-5">
                     <div>
-                      <p className="text-xs font-mono text-[#F6D38B]">
+                      <p className="text-xs font-mono font-bold text-[#4FD1C5]">
                         {activeModality.schedule}
                       </p>
-                      <h3 className="mt-1.5 ramos-display text-2xl font-semibold text-white">
+                      <h3 className="mt-1.5 ramos-display text-2xl font-bold text-white">
                         Modalidad {activeModality.title}
                       </h3>
                     </div>
 
-                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-[#D6E6DE]">
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-[#E2ECE9]">
                       {activeModality.details.map((detail) => (
                         <li key={detail} className="flex items-start gap-2.5">
-                          <Check className="w-4 h-4 text-[#F6D38B] shrink-0 mt-0.5" />
+                          <Check className="w-4 h-4 text-[#4FD1C5] shrink-0 mt-0.5" />
                           <span className="leading-relaxed">{detail}</span>
                         </li>
                       ))}
                     </ul>
 
-                    <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-3">
+                    <div className="pt-4 border-t border-[#BC955C]/25 flex flex-wrap items-center gap-3">
                       <button
                         type="button"
                         onClick={() => onOpenInquiry(activeModality.title)}
-                        className="px-5 py-2.5 rounded-lg bg-[#F6D38B] hover:bg-[#F2C464] text-[#0E2B21] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                        className="px-5 py-2.5 rounded-lg bg-[#DDC9A3] hover:bg-[#CBB386] text-[#0C231E] text-xs font-bold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Solicitar informes de {activeModality.title}
                       </button>
                       <button
                         type="button"
                         onClick={() => onSelectModalityModal(activeModality)}
-                        className="px-4 py-2.5 rounded-lg border border-white/25 hover:bg-white/10 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                        className="px-4 py-2.5 rounded-lg bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/40 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                       >
                         Ver ficha completa
                       </button>
@@ -807,37 +983,37 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 </div>
               </div>
 
-              {/* Numbered Family Value Grid (Clean Hairline Matrix, No Repeated Card Clones) */}
-              <div className="mt-16 pt-12 border-t border-white/15">
+              {/* Numbered Family Value Grid */}
+              <div className="mt-16 pt-12 border-t border-[#BC955C]/25">
                 <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#F6D38B]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#DDC9A3]">
                       Modelo Educativo Familiar
                     </p>
-                    <h3 className="mt-1.5 ramos-display text-2xl sm:text-3xl font-semibold text-white">
+                    <h3 className="mt-1.5 ramos-display text-2xl sm:text-3xl font-bold text-white">
                       Seis pilares de tranquilidad para madres, padres y tutores
                     </h3>
                   </div>
-                  <p className="text-xs text-[#C7DCD2] font-mono tabular-nums">
+                  <p className="text-xs text-[#4FD1C5] font-mono font-semibold tabular-nums">
                     COBARA · Seguimiento Integral
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 border-t border-l border-white/15">
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 border-t border-l border-[#BC955C]/25">
                   {campus.familyValues.map((val, idx) => (
                     <div
                       key={val.id}
-                      className="p-6 sm:p-7 border-r border-b border-white/15 flex flex-col justify-between gap-4"
+                      className="p-6 sm:p-7 border-r border-b border-[#BC955C]/25 bg-[#0E2620]/70 flex flex-col justify-between gap-4"
                     >
                       <div>
-                        <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#F6D38B]">
-                          <span>0{idx + 1}</span>
-                          <span className="text-[#C7DCD2]">{val.highlight}</span>
+                        <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#DDC9A3]">
+                          <span className="font-bold">0{idx + 1}</span>
+                          <span className="text-[#4FD1C5]">{val.highlight}</span>
                         </div>
-                        <h4 className="mt-3 ramos-display text-xl font-semibold text-white">
+                        <h4 className="mt-3 ramos-display text-xl font-bold text-white">
                           {val.title}
                         </h4>
-                        <p className="mt-2 text-sm text-[#D6E6DE] leading-relaxed">
+                        <p className="mt-2 text-sm text-[#D6E3DF] leading-relaxed">
                           {val.description}
                         </p>
                       </div>
@@ -848,36 +1024,36 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
             </div>
           </section>
 
-          {/* SECTION 4: ASYMMETRIC 5-SPECIALTY STUDIO */}
+          {/* SECTION 4: ASYMMETRIC 5-SPECIALTY STUDIO (CLEAN WHITE WITH GUINDA & JADE ACCENTS) */}
           <section
             id="especialidades"
-            className="bg-[#FBF9F5] border-b border-[#E4DDD0] py-14 lg:py-20"
+            className="bg-white border-b-4 border-[#611232]/25 py-14 lg:py-20"
           >
             <div className="max-w-[1360px] mx-auto px-5 sm:px-8">
-              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-[#DFD8CA]">
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 pb-8 border-b border-[#D1D5DB]">
                 <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#9A3412]">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#611232]">
                     Capacitación Técnica Oficial · Plantel Ramos Arizpe
                   </p>
-                  <h2 className="mt-2 ramos-display text-3xl sm:text-4xl font-semibold text-[#12372A] leading-tight">
+                  <h2 className="mt-2 ramos-display text-3xl sm:text-4xl font-bold text-[#13322B] leading-tight">
                     Cinco especialidades técnicas. Elige hasta cuatro.
                   </h2>
-                  <p className="mt-2.5 text-sm sm:text-base text-[#57534E] max-w-2xl">
+                  <p className="mt-2.5 text-sm sm:text-base text-[#374151] max-w-2xl">
                     Al concluir tu bachillerato recibirás tu certificado de preparatoria y certificados en cuatro de nuestras cinco especialidades técnicas de alta demanda laboral.
                   </p>
                 </div>
 
                 <div className="flex items-center gap-4 shrink-0">
                   <div className="text-right">
-                    <p className="text-xs text-[#78716C]">Tu selección actual</p>
-                    <p className="font-mono tabular-nums text-lg font-semibold text-[#12372A]">
+                    <p className="text-xs font-semibold text-[#6B7280]">Tu selección actual</p>
+                    <p className="font-mono tabular-nums text-lg font-bold text-[#611232]">
                       {selectedSpecialtyIds.length} / 4 elegidas
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={onScrollToRegistration}
-                    className="px-4 py-2.5 rounded-lg bg-[#12372A] hover:bg-[#0B251C] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                    className="px-4 py-2.5 rounded-lg bg-[#611232] hover:bg-[#821843] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                   >
                     Aplicar al registro
                   </button>
@@ -886,7 +1062,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
 
               <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 {/* Left 7 cols: 5 Interactive Specialty Rows */}
-                <div className="lg:col-span-7 divide-y divide-[#DFD8CA] border border-[#DFD8CA] rounded-2xl bg-white overflow-hidden">
+                <div className="lg:col-span-7 divide-y divide-[#E5E7EB] border border-[#D1D5DB] rounded-2xl bg-white overflow-hidden shadow-xs">
                   {campus.specialties.map((spec, idx) => {
                     const isSelected = selectedSpecialtyIds.includes(spec.id);
                     const isFocused = idx === focusedSpecialtyIdx;
@@ -896,13 +1072,13 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                       <div
                         key={spec.id}
                         className={`p-5 transition-colors flex flex-col sm:flex-row sm:items-center gap-4 ${
-                          isFocused ? 'bg-[#F3EFE6]/70' : 'hover:bg-[#FAF7F1]'
+                          isFocused ? 'bg-[#FAF5F7] border-l-4 border-[#611232]' : 'hover:bg-[#F5F7F6]'
                         }`}
                       >
                         <button
                           type="button"
                           onClick={() => setFocusedSpecialtyIdx(idx)}
-                          className="w-24 h-20 rounded-lg overflow-hidden border border-[#DFD8CA] shrink-0 bg-[#12372A] cursor-pointer"
+                          className="w-24 h-20 rounded-lg overflow-hidden border border-[#D1D5DB] shrink-0 bg-[#13322B] cursor-pointer"
                         >
                           <img
                             src={spec.image}
@@ -916,21 +1092,21 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                           className="flex-1 min-w-0 cursor-pointer"
                           onClick={() => setFocusedSpecialtyIdx(idx)}
                         >
-                          <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-[#78716C]">
+                          <div className="flex items-center gap-2 text-xs font-mono tabular-nums text-[#6B7280]">
                             <span>Especialidad 0{idx + 1}</span>
                             {isSelected && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="font-semibold text-[#12372A]">
+                                <span className="font-bold text-[#00796B]">
                                   Incluida en tu expediente
                                 </span>
                               </>
                             )}
                           </div>
-                          <h3 className="mt-1 ramos-display text-lg font-semibold text-[#12372A]">
+                          <h3 className="mt-1 ramos-display text-lg font-bold text-[#13322B]">
                             {spec.title}
                           </h3>
-                          <p className="mt-1 text-xs sm:text-sm text-[#57534E] leading-relaxed">
+                          <p className="mt-1 text-xs sm:text-sm text-[#374151] leading-relaxed">
                             {spec.description}
                           </p>
                         </div>
@@ -940,20 +1116,20 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                             type="button"
                             disabled={maxReached}
                             onClick={() => onToggleSpecialty(spec.id)}
-                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
+                            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed ${
                               isSelected
-                                ? 'bg-[#12372A] text-white'
-                                : 'bg-[#F3EFE6] text-[#12372A] hover:bg-[#E7E0D0]'
+                                ? 'bg-[#13322B] hover:bg-[#0C231E] text-white'
+                                : 'bg-[#00897B] hover:bg-[#00695C] text-white'
                             }`}
                           >
-                            {isSelected && <Check className="w-3.5 h-3.5 text-[#F6D38B]" />}
+                            {isSelected && <Check className="w-3.5 h-3.5 text-[#DDC9A3]" />}
                             <span>{isSelected ? 'Seleccionada' : 'Elegir'}</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => onInspectSpecialtyModal(spec)}
-                            className="text-xs font-medium text-[#57534E] hover:text-[#12372A] underline underline-offset-4 cursor-pointer whitespace-nowrap"
+                            className="text-xs font-bold text-[#611232] hover:text-[#13322B] underline underline-offset-4 cursor-pointer whitespace-nowrap"
                           >
                             Ver temario
                           </button>
@@ -963,9 +1139,9 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   })}
                 </div>
 
-                {/* Right 5 cols: Spotlight Syllabus Preview */}
-                <div className="lg:col-span-5 lg:sticky lg:top-24 rounded-2xl bg-[#F3EFE6] border border-[#DFD8CA] p-6 space-y-5">
-                  <div className="aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#DFD8CA] bg-[#12372A]">
+                {/* Right 5 cols: Crisp Spotlight Syllabus Preview */}
+                <div className="lg:col-span-5 lg:sticky lg:top-24 rounded-2xl bg-[#F7F9F8] border border-[#611232]/25 border-t-4 border-t-[#611232] p-6 space-y-5 shadow-md">
+                  <div className="aspect-[16/10] w-full overflow-hidden rounded-xl border border-[#D1D5DB] bg-[#13322B]">
                     <img
                       src={focusedSpecialty.image}
                       alt={focusedSpecialty.title}
@@ -975,26 +1151,26 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   </div>
 
                   <div>
-                    <p className="text-xs font-mono tabular-nums text-[#9A3412]">
+                    <p className="text-xs font-mono font-bold tabular-nums text-[#611232]">
                       Plan de estudios técnico · COBARA
                     </p>
-                    <h3 className="mt-1 ramos-display text-2xl font-semibold text-[#12372A]">
+                    <h3 className="mt-1 ramos-display text-2xl font-bold text-[#13322B]">
                       {focusedSpecialty.title}
                     </h3>
-                    <p className="mt-2 text-sm text-[#44403C] leading-relaxed">
+                    <p className="mt-2 text-sm text-[#374151] leading-relaxed">
                       {focusedSpecialty.description}
                     </p>
                   </div>
 
-                  <div className="pt-4 border-t border-[#DFD8CA] space-y-4">
+                  <div className="pt-4 border-t border-[#D1D5DB] space-y-4">
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#00796B]">
                         Competencias clave
                       </p>
-                      <ul className="mt-2 space-y-1.5 text-xs sm:text-sm text-[#1C1917]">
+                      <ul className="mt-2 space-y-1.5 text-xs sm:text-sm text-[#1F2937]">
                         {focusedSpecialty.skills.map((sk) => (
                           <li key={sk} className="flex items-start gap-2">
-                            <Check className="w-4 h-4 text-[#12372A] shrink-0 mt-0.5" />
+                            <Check className="w-4 h-4 text-[#00897B] shrink-0 mt-0.5" />
                             <span>{sk}</span>
                           </li>
                         ))}
@@ -1002,10 +1178,10 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                     </div>
 
                     <div>
-                      <p className="text-xs font-semibold uppercase tracking-wider text-[#57534E]">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#8C6D3F]">
                         Campo de trabajo
                       </p>
-                      <p className="mt-1.5 text-xs sm:text-sm text-[#44403C] leading-relaxed">
+                      <p className="mt-1.5 text-xs sm:text-sm text-[#374151] leading-relaxed">
                         {focusedSpecialty.workFields.join(' · ')}
                       </p>
                     </div>
@@ -1019,7 +1195,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                         !selectedSpecialtyIds.includes(focusedSpecialty.id) &&
                         selectedSpecialtyIds.length >= 4
                       }
-                      className="flex-1 px-4 py-2.5 rounded-lg bg-[#12372A] hover:bg-[#0B251C] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                      className="flex-1 px-4 py-2.5 rounded-lg bg-[#611232] hover:bg-[#821843] text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-40 whitespace-nowrap"
                     >
                       {selectedSpecialtyIds.includes(focusedSpecialty.id)
                         ? 'Quitar de mi selección'
@@ -1036,26 +1212,26 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
         {registrationNode}
       </main>
 
-      {/* SECTION 6: RAMOS ARIZPE LOCATION & ARCHIVAL FOOTER */}
+      {/* SECTION 6: RAMOS ARIZPE LOCATION & GOBIERNO FOREST FOOTER */}
       <footer
         id="ubicacion"
-        className="print:hidden bg-[#0A1F18] text-[#E6E1D6] border-t border-[#174031]"
+        className="print:hidden bg-[#0C231E] text-[#F3F4F6] border-t-4 border-[#611232]"
       >
         <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-12 border-b border-white/10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 pb-12 border-b border-[#BC955C]/25">
             {/* Left 7 cols: Identity, Address & Official CCT / RVOE */}
             <div className="lg:col-span-7 space-y-5">
               <div className="flex items-center gap-4">
                 <SchoolCrest
-                  className="w-14 h-14 shrink-0"
+                  className="w-14 h-14 shrink-0 rounded-full bg-white p-0.5 shadow-sm"
                   logoSrc={campus.logo}
                   alt={campus.logoAlt}
                 />
                 <div>
-                  <p className="text-xs font-mono text-[#F6D38B]">
+                  <p className="text-xs font-mono font-bold text-[#DDC9A3]">
                     {campus.shortName} · {campus.incorporation}
                   </p>
-                  <h2 className="ramos-display text-2xl font-semibold text-white">
+                  <h2 className="ramos-display text-2xl font-bold text-white">
                     {campus.name}
                   </h2>
                 </div>
@@ -1063,17 +1239,17 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-2">
                 <div className="space-y-1.5">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#9BB7AB]">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#DDC9A3]">
                     Dirección del Plantel
                   </p>
                   <p className="text-sm text-white leading-relaxed">
-                    Manuel Acuña 102, esquina con Ocampo, Centro, Ramos Arizpe, Coahuila.
+                    {campus.address}
                   </p>
                   <a
                     href={campus.mapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F6D38B] hover:underline pt-1"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4FD1C5] hover:underline pt-1"
                   >
                     <MapPin className="w-3.5 h-3.5" />
                     <span>Abrir ubicación en Google Maps</span>
@@ -1082,14 +1258,21 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-[#9BB7AB]">
+                  <p className="text-xs font-bold uppercase tracking-wider text-[#DDC9A3]">
                     Registros Oficiales
                   </p>
                   <div className="font-mono tabular-nums text-xs text-white space-y-1">
-                    <p>CCT: 05PBH0384I · RVOE: 0527197007</p>
-                    <p>CCT: 05PBH0185J · RVOE: 0527163142</p>
+                    {campus.registrations.map((reg) => (
+                      <p key={`footer-${reg.cct}-${reg.rvoe || 'sep'}`}>
+                        CCT: {reg.cct}
+                        {reg.rvoe ? ` · RVOE: ${reg.rvoe}` : ''}
+                      </p>
+                    ))}
+                    {campus.rvoeNote && (
+                      <p className="text-[#DDC9A3] font-semibold">{campus.rvoeNote}</p>
+                    )}
                   </div>
-                  <p className="text-xs text-[#9BB7AB] pt-1">
+                  <p className="text-xs text-[#C5D3CF] pt-1">
                     Plan de estudios de dos años incorporado a la SEP Coahuila.
                   </p>
                 </div>
@@ -1097,12 +1280,12 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
             </div>
 
             {/* Right 5 cols: Advisors & Direct Actions */}
-            <div className="lg:col-span-5 flex flex-col justify-between gap-6 rounded-2xl bg-[#0E2B21] border border-white/10 p-6">
+            <div className="lg:col-span-5 flex flex-col justify-between gap-6 rounded-2xl bg-[#13322B] border border-[#BC955C]/35 p-6">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#F6D38B]">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#DDC9A3]">
                   Atención Directa a Familias
                 </p>
-                <p className="mt-1.5 text-sm text-[#D6E6DE]">
+                <p className="mt-1.5 text-sm text-[#E5ECEA]">
                   Resuelve dudas sobre horarios presenciales, plataforma en línea o inscripción sin examen de admisión.
                 </p>
 
@@ -1115,20 +1298,20 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                       )}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#174031] hover:bg-[#1E523F] border border-white/15 text-xs font-semibold text-white transition-colors tabular-nums"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#00897B] hover:bg-[#00695C] text-xs font-bold text-white transition-colors tabular-nums"
                     >
-                      <MessageCircle className="w-3.5 h-3.5 text-[#F6D38B]" />
+                      <MessageCircle className="w-3.5 h-3.5" />
                       <span>{adv.display}</span>
                     </a>
                   ))}
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+              <div className="pt-4 border-t border-[#BC955C]/25 flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={onScrollToRegistration}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#F6D38B] hover:bg-[#F2C464] text-[#0E2B21] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#DDC9A3] hover:bg-[#CBB386] text-[#0C231E] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <span>Registrar aspirante</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1137,21 +1320,21 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectCampus('saltillo')}
-                  className="text-xs font-medium text-[#C7DCD2] hover:text-white underline underline-offset-4 cursor-pointer"
+                  className="px-3.5 py-2 rounded-lg bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/40 text-xs font-bold text-white transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  Ir a Colegio de Bachilleres de Saltillo
+                  Ir a Campus Saltillo
                 </button>
               </div>
             </div>
           </div>
 
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#9BB7AB] tabular-nums">
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#C5D3CF] tabular-nums">
             <p>
               © {new Date().getFullYear()} Colegio de Bachilleres de Ramos Arizpe (COBARA) · Manuel Acuña 102, Centro.
             </p>
             <div className="flex items-center gap-4">
               <span className="inline-flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-[#F6D38B]" />
+                <Clock className="w-3.5 h-3.5 text-[#DDC9A3]" />
                 <span>Plan 2 años</span>
               </span>
               <span aria-hidden="true">·</span>
@@ -1159,7 +1342,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 href={`https://wa.me/${primaryAdvisor.raw}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hover:text-white transition-colors"
+                className="hover:text-[#DDC9A3] transition-colors"
               >
                 Atención: {primaryAdvisor.display}
               </a>

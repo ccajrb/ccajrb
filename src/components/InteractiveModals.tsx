@@ -100,9 +100,32 @@ export const InteractiveModals: React.FC<InteractiveModalsProps> = ({
 
   if (modal.type === 'none') return null;
 
+  const paPricing = campus.prepaAbiertaPricing;
+  const allPaymentConcepts: Array<PaymentConcept & { group?: 'abierta' }> = [
+    ...paymentConcepts,
+    {
+      id: 'pa-inscripcion-presencial',
+      label: `Prepa Abierta (${campus.label}) · Inscripción Presencial`,
+      amount: paPricing.inscripcionPresencial,
+      group: 'abierta',
+    },
+    {
+      id: 'pa-inscripcion-linea',
+      label: `Prepa Abierta (${campus.label}) · Inscripción En Línea`,
+      amount: paPricing.inscripcionEnLinea,
+      group: 'abierta',
+    },
+    {
+      id: 'pa-colegiatura-sabatina',
+      label: `Prepa Abierta (${campus.label}) · Colegiatura Sabatina`,
+      amount: paPricing.colegiaturaSabatina,
+      group: 'abierta',
+    },
+  ];
+
   const selectedConcept =
-    paymentConcepts.find((c) => c.id === paymentConceptId) ||
-    paymentConcepts[0] || {
+    allPaymentConcepts.find((c) => c.id === paymentConceptId) ||
+    allPaymentConcepts[0] || {
       id: 'inscripcion',
       label: 'Inscripción Ciclo Escolar',
       amount: 1200,
@@ -242,22 +265,29 @@ export const InteractiveModals: React.FC<InteractiveModalsProps> = ({
                       Concepto a pagar
                     </label>
                     <div className="grid grid-cols-1 gap-2">
-                      {paymentConcepts.map((c) => {
+                      {allPaymentConcepts.map((c) => {
                         const active = c.id === selectedConcept.id;
                         return (
                           <button
                             key={c.id}
                             type="button"
                             onClick={() => setPaymentConceptId(c.id)}
-                            className={`flex items-center justify-between px-4 py-2.5 rounded-xl border text-left text-sm transition-colors cursor-pointer ${
+                            className={`flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border text-left text-sm transition-colors cursor-pointer ${
                               active
                                 ? `${theme.primaryBorder} ${theme.tintBg} font-semibold ${theme.primaryText}`
                                 : 'border-slate-200 hover:border-slate-300 text-slate-700'
                             }`}
                           >
-                            <span>{c.label}</span>
-                            <span className="font-mono tabular-nums font-bold">
-                              ${c.amount.toLocaleString('es-MX')} MXN
+                            <span className="min-w-0">
+                              {c.group === 'abierta' && (
+                                <span className="inline-block mr-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase align-middle">
+                                  Abierta
+                                </span>
+                              )}
+                              {c.label}
+                            </span>
+                            <span className="font-mono tabular-nums font-bold shrink-0">
+                              ${c.amount.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} MXN
                             </span>
                           </button>
                         );
@@ -315,6 +345,12 @@ export const InteractiveModals: React.FC<InteractiveModalsProps> = ({
                     >
                       <option value="Presencial">Presencial (Plan de dos años)</option>
                       <option value="En línea">En línea (Plan de dos años)</option>
+                      <option value="Preparatoria Abierta · Sabatina Presencial">
+                        Preparatoria Abierta · Sabatina Presencial
+                      </option>
+                      <option value="Preparatoria Abierta · En línea">
+                        Preparatoria Abierta · En línea
+                      </option>
                     </select>
                   </div>
 
@@ -507,6 +543,12 @@ export const InteractiveModals: React.FC<InteractiveModalsProps> = ({
                       <option value="Presencial">Presencial (Plantel Centro)</option>
                       <option value="En línea">En línea (Plataforma 24/7)</option>
                       <option value="Plan de dos años">Plan de dos años (Asesoría general)</option>
+                      <option value="Preparatoria Abierta - Sabatina Presencial">
+                        Preparatoria Abierta · Sabatina Presencial
+                      </option>
+                      <option value="Preparatoria Abierta - En línea">
+                        Preparatoria Abierta · En línea
+                      </option>
                     </select>
                   </div>
 

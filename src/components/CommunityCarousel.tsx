@@ -24,14 +24,15 @@ export const CommunityCarousel: React.FC<CommunityCarouselProps> = ({ campus }) 
   };
 
   useEffect(() => {
-    if (isPaused || lightboxOpen) return;
+    if (isPaused || lightboxOpen || total <= 1) return;
     const timer = window.setInterval(() => {
-      setCurrentIndex((prev) => (prev === total - 1 ? 0 : prev + 1));
-    }, 6000);
+      setCurrentIndex((prev) => (prev >= total - 1 ? 0 : prev + 1));
+    }, 4000);
     return () => window.clearInterval(timer);
   }, [isPaused, lightboxOpen, total]);
 
-  const activeSlide = slides[currentIndex] || slides[0];
+  const safeIndex = Math.min(currentIndex, Math.max(0, total - 1));
+  const activeSlide = slides[safeIndex] || slides[0];
 
   return (
     <section
@@ -45,14 +46,23 @@ export const CommunityCarousel: React.FC<CommunityCarouselProps> = ({ campus }) 
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
         >
-          {/* Image Viewport */}
+          {/* Image Viewport with Smooth Horizontal Sliding Track */}
           <div className={`relative aspect-[16/8.2] sm:aspect-[2/1] w-full overflow-hidden rounded-xl ${theme.carouselViewportBg}`}>
-            <img
-              src={activeSlide.image}
-              alt={activeSlide.title}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover transition-opacity duration-300"
-            />
+            <div
+              className="flex h-full w-full transition-transform duration-700 ease-in-out"
+              style={{ transform: `translateX(-${safeIndex * 100}%)` }}
+            >
+              {slides.map((slide) => (
+                <div key={slide.id} className="w-full h-full shrink-0 relative">
+                  <img
+                    src={slide.image}
+                    alt={slide.title}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              ))}
+            </div>
 
             {/* Subtle bottom gradient scrim for optional caption contrast */}
             <div
@@ -61,7 +71,7 @@ export const CommunityCarousel: React.FC<CommunityCarouselProps> = ({ campus }) 
             />
 
             {/* Slide Title Overlay (visible on slides 2+) */}
-            {currentIndex > 0 && (
+            {safeIndex > 0 && (
               <div className="absolute bottom-3 left-4 right-14 text-white text-xs sm:text-sm font-medium drop-shadow">
                 {activeSlide.title}
               </div>
@@ -102,7 +112,7 @@ export const CommunityCarousel: React.FC<CommunityCarouselProps> = ({ campus }) 
           <div className="pt-3.5 pb-1.5 flex flex-col items-center gap-2">
             <div className="flex items-center gap-2" role="tablist" aria-label="Seleccionar fotografía">
               {slides.map((slide, idx) => {
-                const isActive = idx === currentIndex;
+                const isActive = idx === safeIndex;
                 return (
                   <button
                     key={slide.id}

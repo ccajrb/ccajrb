@@ -1,7 +1,17 @@
 import { jsPDF } from 'jspdf';
+import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 
 export interface PrintableImageItem {
   title: string;
+  url: string;
+}
+
+export interface PrintableAttachmentItem {
+  title: string;
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf';
+  statusLabel: string;
+  reviewerNote?: string;
   url: string;
 }
 
@@ -32,7 +42,8 @@ export interface PdfBuildInput {
   printMode: 'ficha' | 'acuse' | 'completo';
   docsSummary: string;
   docRows: PrintableDocRow[];
-  images: PrintableImageItem[];
+  images?: PrintableImageItem[];
+  attachments?: PrintableAttachmentItem[];
   // Campus metadata
   schoolName: string;
   institute?: string;
@@ -44,6 +55,35 @@ export interface PdfBuildInput {
   headerRgb: [number, number, number];
 }
 
+function toWinAnsiSafe(text: string): string {
+  return (text || '')
+    .replace(/[—–]/g, '-')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/…/g, '...')
+    .replace(/[^\u0020-\u00FF]/g, ' ');
+}
+
+function wrapTextByChars(text: string, maxChars: number): string[] {
+  const safe = toWinAnsiSafe(text);
+  const words = safe.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const lines: string[] = [];
+  let current = '';
+  for (const w of words) {
+    if (!current) {
+      current = w;
+    } else if (current.length + 1 + w.length <= maxChars) {
+      current += ` ${w}`;
+    } else {
+      lines.push(current);
+      current = w;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
 async function imageUrlToJpegDataUrl(
   url: string
 ): Promise<{ dataUrl: string; width: number; height: number } | null> {
@@ -53,7 +93,7 @@ async function imageUrlToJpegDataUrl(
     img.onload = () => {
       try {
         const canvas = document.createElement('canvas');
-        const maxSide = 1400;
+        const maxSide = 1800;
         let { naturalWidth: w, naturalHeight: h } = img;
         if (!w || !h) {
           resolve(null);
@@ -75,7 +115,7 @@ async function imageUrlToJpegDataUrl(
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
         resolve({
-          dataUrl: canvas.toDataURL('image/jpeg', 0.86),
+          dataUrl: canvas.toDataURL('image/jpeg', 0.88),
           width: w,
           height: h,
         });
@@ -347,42 +387,262 @@ export async function buildApplicantPdfBlobUrl(
     doc.text(subTrunc, xPos + sigWidth / 2, y + 8, { align: 'center' });
   });
 
-  // Attached Photographic Appendix
-  if (input.images.length > 0) {
-    doc.addPage();
-    y = margin;
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(11);
-    doc.setTextColor(r, g, b);
-    doc.text(`ANEXO FOTOGRÁFICO ADJUNTO (${input.folio})`, margin, y);
-    y += 6;
+  // Resolve full ordered attachment list (images + PDFs), one individual page per document
+  const resolvedAttachments: PrintableAttachmentItem[] =
+    input.attachments && input.attachments.length > 0
+      ? input.attachments
+      : (input.images || []).map((img) => ({
+          title: img.title,
+          fileName: img.title,
+          mimeType: 'image/jpeg' as const,
+          statusLabel: 'Adjunto',
+          url: img.url,
+        }));
 
-    for (const imgItem of input.images) {
-      const converted = await imageUrlToJpegDataUrl(imgItem.url);
-      if (!converted) continue;
+  const totalDocs = resolvedAttachments.length;
 
-      const maxBoxW = contentWidth;
-      const maxBoxH = 95;
-      const scale = Math.min(maxBoxW / converted.width, maxBoxH / converted.height);
-      const drawW = converted.width * scale;
-      const drawH = converted.height * scale;
+  // Render image documents immediately via jsPDF — strictly one document per page
+  const deferredPdfItems: Array<{ item: PrintableAttachmentItem; docIndex: number }> = [];
 
-      ensureSpace(drawH + 14);
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9);
-      doc.setTextColor(r, g, b);
-      doc.text(imgItem.title, margin, y);
-      y += 3;
+  for (let idx = 0; idx < resolvedAttachments.length; idx++) {
+    const att = resolvedAttachments[idx];
+    const docNumber = idx + 1;
 
-      doc.setDrawColor(203, 213, 225);
-      doc.rect(margin, y, drawW + 2, drawH + 2);
-      doc.addImage(converted.dataUrl, 'JPEG', margin + 1, y + 1, drawW, drawH);
-      y += drawH + 8;
+    if (att.mimeType === 'application/pdf') {
+      deferredPdfItems.push({ item: att, docIndex: docNumber });
+      continue;
     }
+
+    const converted = await imageUrlToJpegDataUrl(att.url);
+    if (!converted) continue;
+
+    doc.addPage();
+    let pageY = margin;
+
+    // Compact institutional header for this individual document page
+    doc.setFillColor(r, g, b);
+    doc.rect(margin, pageY, contentWidth, 16, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.text(
+      `DOCUMENTO ${docNumber} DE ${totalDocs} · ${att.title.toUpperCase()}`,
+      margin + 4,
+      pageY + 6.5
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.text(
+      `Folio: ${input.folio} · Aspirante: ${input.nombreCompleto}`,
+      margin + 4,
+      pageY + 12
+    );
+    doc.text(
+      `${input.shortName} · ${att.statusLabel}`,
+      pageWidth - margin - 4,
+      pageY + 6.5,
+      { align: 'right' }
+    );
+    pageY += 20;
+
+    // Sub-meta bar (filename + optional reviewer note)
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(71, 85, 105);
+    const metaText = att.reviewerNote
+      ? `Archivo: ${att.fileName} · Observación: ${att.reviewerNote}`
+      : `Archivo: ${att.fileName}`;
+    const metaLines = doc.splitTextToSize(metaText, contentWidth);
+    doc.text(metaLines, margin, pageY + 2);
+    pageY += metaLines.length * 3.8 + 4;
+
+    // Fit full-page image cleanly inside remaining height
+    const frameW = contentWidth;
+    const frameH = pageHeight - margin - pageY;
+    const innerPad = 3;
+    const availW = frameW - innerPad * 2;
+    const availH = frameH - innerPad * 2;
+    const scale = Math.min(availW / converted.width, availH / converted.height);
+    const drawW = converted.width * scale;
+    const drawH = converted.height * scale;
+    const imgX = margin + (frameW - drawW) / 2;
+    const imgY = pageY + (frameH - drawH) / 2;
+
+    doc.setDrawColor(203, 213, 225);
+    doc.setFillColor(248, 250, 252);
+    doc.roundedRect(margin, pageY, frameW, frameH, 1.5, 1.5, 'FD');
+    doc.addImage(converted.dataUrl, 'JPEG', imgX, imgY, drawW, drawH);
   }
 
-  doc.autoPrint();
-  const blob = doc.output('blob');
+  let finalPdfBytes: Uint8Array;
+
+  if (deferredPdfItems.length > 0) {
+    const baseBuffer = doc.output('arraybuffer');
+    const finalPdf = await PDFDocument.load(baseBuffer);
+    const fontBold = await finalPdf.embedFont(StandardFonts.HelveticaBold);
+    const fontRegular = await finalPdf.embedFont(StandardFonts.Helvetica);
+
+    const pageW = 612; // Letter width in points
+    const pageH = 792; // Letter height in points
+    const ptMargin = 42.5; // ~15mm
+    const ptContentW = pageW - ptMargin * 2;
+    const accentColor = rgb(r / 255, g / 255, b / 255);
+
+    for (const { item: att, docIndex } of deferredPdfItems) {
+      let appendedPages = 0;
+      try {
+        const res = await fetch(att.url);
+        if (res.ok) {
+          const pdfBytes = await res.arrayBuffer();
+          const srcPdf = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
+          const srcPages = srcPdf.getPages();
+          if (srcPages.length > 0) {
+            const embeddedPages = await finalPdf.embedPages(srcPages);
+            for (let pIdx = 0; pIdx < embeddedPages.length; pIdx++) {
+              const emb = embeddedPages[pIdx];
+              const page = finalPdf.addPage([pageW, pageH]);
+              const topY = pageH - ptMargin;
+
+              // Header rectangle
+              const headerH = 44;
+              page.drawRectangle({
+                x: ptMargin,
+                y: topY - headerH,
+                width: ptContentW,
+                height: headerH,
+                color: accentColor,
+              });
+
+              const pageSuffix =
+                embeddedPages.length > 1 ? ` (Pág. ${pIdx + 1}/${embeddedPages.length})` : '';
+              page.drawText(
+                toWinAnsiSafe(
+                  `DOCUMENTO ${docIndex} DE ${totalDocs} · ${att.title.toUpperCase()}${pageSuffix}`
+                ),
+                {
+                  x: ptMargin + 10,
+                  y: topY - 17,
+                  size: 9.5,
+                  font: fontBold,
+                  color: rgb(1, 1, 1),
+                }
+              );
+
+              page.drawText(
+                toWinAnsiSafe(`Folio: ${input.folio} · Aspirante: ${input.nombreCompleto}`),
+                {
+                  x: ptMargin + 10,
+                  y: topY - 33,
+                  size: 8,
+                  font: fontRegular,
+                  color: rgb(1, 1, 1),
+                }
+              );
+
+              const rightTag = toWinAnsiSafe(`${input.shortName} · ${att.statusLabel}`);
+              const rightTagWidth = fontRegular.widthOfTextAtSize(rightTag, 8);
+              page.drawText(rightTag, {
+                x: ptMargin + ptContentW - 10 - rightTagWidth,
+                y: topY - 17,
+                size: 8,
+                font: fontRegular,
+                color: rgb(1, 1, 1),
+              });
+
+              // Sub-meta line
+              const metaStr = att.reviewerNote
+                ? `Archivo PDF: ${att.fileName} · Obs: ${att.reviewerNote}`
+                : `Archivo PDF: ${att.fileName}`;
+              const metaWrapped = wrapTextByChars(metaStr, 92);
+              let cursorY = topY - headerH - 14;
+              for (const line of metaWrapped.slice(0, 2)) {
+                page.drawText(line, {
+                  x: ptMargin,
+                  y: cursorY,
+                  size: 8,
+                  font: fontRegular,
+                  color: rgb(0.28, 0.33, 0.41),
+                });
+                cursorY -= 11;
+              }
+
+              // Embed PDF page scaled inside remaining box
+              const boxTopY = cursorY - 2;
+              const boxH = boxTopY - ptMargin;
+              const pad = 6;
+              const availW = ptContentW - pad * 2;
+              const availH = Math.max(100, boxH - pad * 2);
+              const scale = Math.min(availW / emb.width, availH / emb.height);
+              const drawW = emb.width * scale;
+              const drawH = emb.height * scale;
+              const drawX = ptMargin + (ptContentW - drawW) / 2;
+              const drawY = ptMargin + (boxH - drawH) / 2;
+
+              page.drawRectangle({
+                x: ptMargin,
+                y: ptMargin,
+                width: ptContentW,
+                height: boxH,
+                borderColor: rgb(0.8, 0.84, 0.88),
+                borderWidth: 1,
+                color: rgb(0.99, 0.99, 1),
+              });
+              page.drawPage(emb, {
+                x: drawX,
+                y: drawY,
+                width: drawW,
+                height: drawH,
+              });
+              appendedPages += 1;
+            }
+          }
+        }
+      } catch {
+        // Fallback placeholder page below if PDF bytes couldn't be embedded
+      }
+
+      if (appendedPages === 0) {
+        const page = finalPdf.addPage([pageW, pageH]);
+        const topY = pageH - ptMargin;
+        page.drawRectangle({
+          x: ptMargin,
+          y: topY - 44,
+          width: ptContentW,
+          height: 44,
+          color: accentColor,
+        });
+        page.drawText(
+          toWinAnsiSafe(`DOCUMENTO ${docIndex} DE ${totalDocs} · ${att.title.toUpperCase()}`),
+          {
+            x: ptMargin + 10,
+            y: topY - 26,
+            size: 10,
+            font: fontBold,
+            color: rgb(1, 1, 1),
+          }
+        );
+        page.drawText(
+          toWinAnsiSafe(
+            `Archivo PDF adjunto: ${att.fileName} (${att.statusLabel}). Abre el archivo individual desde el panel para visualizarlo.`
+          ),
+          {
+            x: ptMargin,
+            y: topY - 78,
+            size: 9.5,
+            font: fontRegular,
+            color: rgb(0.2, 0.25, 0.33),
+          }
+        );
+      }
+    }
+
+    finalPdfBytes = await finalPdf.save();
+  } else {
+    doc.autoPrint();
+    finalPdfBytes = new Uint8Array(doc.output('arraybuffer'));
+  }
+
+  const blob = new Blob([finalPdfBytes.slice().buffer], { type: 'application/pdf' });
   const blobUrl = URL.createObjectURL(blob);
   const fileName = `Expediente_${input.folio}.pdf`;
   return { blobUrl, fileName };

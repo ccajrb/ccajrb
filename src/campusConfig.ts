@@ -46,6 +46,12 @@ export interface PaymentConcept {
   amount: number;
 }
 
+export interface PrepaAbiertaPricing {
+  inscripcionPresencial: number;
+  inscripcionEnLinea: number;
+  colegiaturaSabatina: number;
+}
+
 export interface AdvisorContact {
   id: string;
   name: string;
@@ -139,6 +145,8 @@ export interface CampusConfig {
   videoSrc: string;
   videoPoster: string;
   videoChapters: VideoChapter[];
+  classesUrl: string;
+  prepaAbiertaPricing: PrepaAbiertaPricing;
   specialtiesCountLabel: string;
   parentInfoCards: ParentInfoCard[];
   communitySlides: CommunitySlide[];
@@ -374,6 +382,12 @@ export const CAMPUSES: Record<CampusId, CampusConfig> = {
       { id: 'certificados', label: '6. Hasta 5 certificados', time: 64.86 },
       { id: 'inscribete', label: '7. Inscríbete hoy', time: 85.4 },
     ],
+    classesUrl: 'https://prepasaltillo.com.mx',
+    prepaAbiertaPricing: {
+      inscripcionPresencial: 500,
+      inscripcionEnLinea: 250,
+      colegiaturaSabatina: 300,
+    },
     specialtiesCountLabel: 'Selecciona hasta 4 de las 8 disponibles',
     parentInfoCards: [
       {
@@ -593,6 +607,12 @@ export const CAMPUSES: Record<CampusId, CampusConfig> = {
       { id: 'certificados', label: '6. Hasta 5 certificados', time: 66.57 },
       { id: 'inscribete', label: '7. Inscríbete hoy', time: 84.73 },
     ],
+    classesUrl: 'https://prepaenlinea.com.mx',
+    prepaAbiertaPricing: {
+      inscripcionPresencial: 1000,
+      inscripcionEnLinea: 500,
+      colegiaturaSabatina: 350,
+    },
     specialtiesCountLabel: 'Selecciona hasta 4 de las 5 disponibles',
     parentInfoCards: [
       {
@@ -723,60 +743,139 @@ export const CAMPUSES: Record<CampusId, CampusConfig> = {
     ],
     specialties: CORE_FIVE_SPECIALTIES,
     theme: {
-      pageBg: 'bg-[#FAF8F3]',
-      topBarBg: 'bg-[#07201A]',
-      topBarText: 'text-emerald-100',
-      stickyHeaderBg: 'bg-[#FCFBF7]/95',
-      stickyHeaderBorder: 'border-emerald-950/10',
-      primaryHex: '#0B2E26',
-      secondaryHex: '#124538',
-      primaryBg: 'bg-[#0B2E26]',
-      primaryHoverBg: 'hover:bg-[#124538]',
-      primaryText: 'text-[#0B2E26]',
-      primaryBorder: 'border-[#0B2E26]',
-      secondaryText: 'text-[#124538]',
-      heroSectionBg: 'bg-gradient-to-b from-[#08221C] via-[#103E33] to-[#165344]',
+      pageBg: 'bg-[#F5F7F6]',
+      topBarBg: 'bg-[#0C231E]',
+      topBarText: 'text-[#DDC9A3]',
+      stickyHeaderBg: 'bg-[#13322B]/95',
+      stickyHeaderBorder: 'border-[#611232]',
+      primaryHex: '#611232',
+      secondaryHex: '#13322B',
+      primaryBg: 'bg-[#611232]',
+      primaryHoverBg: 'hover:bg-[#821843]',
+      primaryText: 'text-[#611232]',
+      primaryBorder: 'border-[#611232]',
+      secondaryText: 'text-[#13322B]',
+      heroSectionBg: 'bg-white',
       heroGridOverlay: true,
       heroGlowClass:
-        'bg-[radial-gradient(ellipse_at_top,_rgba(251,191,36,0.12),transparent_62%)]',
-      heroSubText: 'text-emerald-100/90',
-      heroDividerText: 'text-emerald-300/50',
-      heroLeadText: 'text-emerald-50/90',
-      heroVideoCardBg: 'bg-[#061B16]/92 border-amber-400/35',
-      heroVideoBadgeBg: 'bg-emerald-900/80 border-emerald-400/30 text-emerald-100',
+        'bg-[radial-gradient(ellipse_at_top,_rgba(188,149,92,0.12),transparent_62%)]',
+      heroSubText: 'text-[#13322B]',
+      heroDividerText: 'text-[#BC955C]',
+      heroLeadText: 'text-[#1F2937]',
+      heroVideoCardBg: 'bg-white border-[#611232]/30',
+      heroVideoBadgeBg: 'bg-[#13322B] border-[#BC955C]/40 text-white',
       heroParentBoxBg:
-        'bg-gradient-to-b from-emerald-950/60 via-teal-950/45 to-emerald-900/40 border-amber-300/25',
-      heroSecondaryBtnBg: 'bg-[#FAF8F3] hover:bg-white',
-      carouselSectionBg: 'bg-[#FAF8F3]',
-      carouselFrameBg: 'bg-[#0B2E26] border-emerald-950/20',
-      carouselViewportBg: 'bg-[#071D18]',
-      carouselBtnOverlay: 'bg-[#0B2E26]/70 hover:bg-[#0B2E26]/90',
-      modalitiesSectionBg: 'bg-[#FAF8F3]',
-      valuesSectionBg: 'bg-[#EFF5F2] border-emerald-900/10',
-      valueCardBorder: 'border-emerald-900/10',
-      valueIconWrap: 'bg-emerald-50 border-emerald-200/70',
-      calloutSectionBg: 'bg-[#FAF8F3]',
-      calloutCard: 'border-amber-400/70 bg-[#FDFBF5]',
-      specialtiesSectionBg:
-        'bg-gradient-to-b from-[#EAF3EE] via-[#F2F7F4] to-[#E5EFEA] border-emerald-950/10',
+        'bg-[#FAF8F9] border-[#611232]/25',
+      heroSecondaryBtnBg: 'bg-[#13322B] hover:bg-[#0C231E]',
+      carouselSectionBg: 'bg-[#F5F7F6]',
+      carouselFrameBg: 'bg-[#13322B] border-[#611232]/30',
+      carouselViewportBg: 'bg-[#0C231E]',
+      carouselBtnOverlay: 'bg-[#611232]/80 hover:bg-[#611232]',
+      modalitiesSectionBg: 'bg-[#13322B]',
+      valuesSectionBg: 'bg-[#F5F7F6] border-[#611232]/15',
+      valueCardBorder: 'border-[#D1D5DB]',
+      valueIconWrap: 'bg-[#FAF5F7] border-[#611232]/25',
+      calloutSectionBg: 'bg-white',
+      calloutCard: 'border-[#BC955C] bg-[#FAF8F9]',
+      specialtiesSectionBg: 'bg-white border-[#611232]/20',
       specialtiesDotPattern: true,
-      specialtiesPickerBorder: 'border-emerald-900/15',
-      specialtiesCardBorder: 'border-emerald-950/10 hover:border-emerald-700/30',
-      registrationSectionBg: 'bg-[#EFF5F2] border-emerald-900/10',
-      tintBg: 'bg-emerald-50',
-      tintBorder: 'border-emerald-200',
-      tintText: 'text-emerald-900',
+      specialtiesPickerBorder: 'border-[#D1D5DB]',
+      specialtiesCardBorder: 'border-[#D1D5DB] hover:border-[#611232]/50',
+      registrationSectionBg: 'bg-[#F5F7F6] border-[#611232]/20',
+      tintBg: 'bg-[#FAF5F7]',
+      tintBorder: 'border-[#611232]/25',
+      tintText: 'text-[#611232]',
       conversionCardBg:
-        'bg-gradient-to-br from-[#08221C] via-[#103E33] to-[#0B2E26] border-emerald-700/40',
-      conversionSubText: 'text-emerald-200/90',
-      conversionText: 'text-emerald-100',
-      footerBg: 'bg-[#051814]',
-      footerLinkText: 'text-emerald-300',
-      footerBadgeBg: 'bg-emerald-950 border-emerald-700/60 text-emerald-400',
-      pdfHeaderRgb: [11, 46, 38],
+        'bg-gradient-to-br from-[#0C231E] via-[#13322B] to-[#611232] border-[#BC955C]/40',
+      conversionSubText: 'text-[#DDC9A3]',
+      conversionText: 'text-white',
+      footerBg: 'bg-[#0C231E]',
+      footerLinkText: 'text-[#DDC9A3]',
+      footerBadgeBg: 'bg-[#13322B] border-[#BC955C]/50 text-[#DDC9A3]',
+      pdfHeaderRgb: [97, 18, 50],
     },
   },
 };
+
+export interface CampusOverrideRecord {
+  logo?: string;
+  registrations?: CampusRegistration[];
+  rvoeNote?: string;
+  address?: string;
+  topNotice?: string;
+  classesUrl?: string;
+  prepaAbiertaPricing?: Partial<PrepaAbiertaPricing>;
+  communitySlides?: CommunitySlide[];
+}
+
+export type CampusOverridesMap = Partial<Record<CampusId, CampusOverrideRecord>>;
+
+export function normalizeWebUrl(raw: string | undefined, fallback: string): string {
+  const candidate = (raw || '').trim();
+  if (!candidate) return fallback;
+  const withScheme = /^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`;
+  try {
+    const parsed = new URL(withScheme);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return fallback;
+    }
+    if (!parsed.hostname || (!parsed.hostname.includes('.') && parsed.hostname !== 'localhost')) {
+      return fallback;
+    }
+    return parsed.toString().replace(/\/$/, '') === parsed.origin ? parsed.origin : parsed.toString();
+  } catch {
+    return fallback;
+  }
+}
+
+export function applyCampusOverride(
+  base: CampusConfig,
+  override?: CampusOverrideRecord
+): CampusConfig {
+  if (!override) return base;
+  const paOverride = override.prepaAbiertaPricing;
+  return {
+    ...base,
+    logo: override.logo && override.logo.trim() ? override.logo.trim() : base.logo,
+    registrations:
+      Array.isArray(override.registrations) && override.registrations.length > 0
+        ? override.registrations
+        : base.registrations,
+    rvoeNote: override.rvoeNote !== undefined ? override.rvoeNote : base.rvoeNote,
+    address: override.address && override.address.trim() ? override.address.trim() : base.address,
+    topNotice:
+      override.topNotice && override.topNotice.trim()
+        ? override.topNotice.trim()
+        : base.topNotice,
+    classesUrl:
+      override.classesUrl && override.classesUrl.trim()
+        ? normalizeWebUrl(override.classesUrl, base.classesUrl)
+        : base.classesUrl,
+    prepaAbiertaPricing: paOverride
+      ? {
+          inscripcionPresencial:
+            typeof paOverride.inscripcionPresencial === 'number' &&
+            Number.isFinite(paOverride.inscripcionPresencial)
+              ? paOverride.inscripcionPresencial
+              : base.prepaAbiertaPricing.inscripcionPresencial,
+          inscripcionEnLinea:
+            typeof paOverride.inscripcionEnLinea === 'number' &&
+            Number.isFinite(paOverride.inscripcionEnLinea)
+              ? paOverride.inscripcionEnLinea
+              : base.prepaAbiertaPricing.inscripcionEnLinea,
+          colegiaturaSabatina:
+            typeof paOverride.colegiaturaSabatina === 'number' &&
+            Number.isFinite(paOverride.colegiaturaSabatina)
+              ? paOverride.colegiaturaSabatina
+              : base.prepaAbiertaPricing.colegiaturaSabatina,
+        }
+      : base.prepaAbiertaPricing,
+    communitySlides:
+      Array.isArray(override.communitySlides) && override.communitySlides.length > 0
+        ? override.communitySlides
+        : base.communitySlides,
+  };
+}
 
 export function resolveInitialCampus(): CampusId {
   if (typeof window === 'undefined') return 'saltillo';

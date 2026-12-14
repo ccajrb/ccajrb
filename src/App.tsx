@@ -10,12 +10,14 @@ import { FloatingAdvisorButton } from './components/FloatingAdvisorButton';
 import { InteractiveModals, type ActiveModalState } from './components/InteractiveModals';
 import { RamosArizpeSite } from './components/RamosArizpeSite';
 import {
+  applyCampusOverride,
   CAMPUSES,
   DEFAULT_ADVISOR_CONTACTS,
   DEFAULT_PAYMENT_CONCEPTS,
   resolveInitialCampus,
   type AdvisorContact,
   type CampusId,
+  type CampusOverridesMap,
   type PaymentConcept,
 } from './campusConfig';
 
@@ -30,8 +32,9 @@ export default function App() {
     DEFAULT_PAYMENT_CONCEPTS
   );
   const [advisors, setAdvisors] = useState<AdvisorContact[]>(DEFAULT_ADVISOR_CONTACTS);
+  const [campusOverrides, setCampusOverrides] = useState<CampusOverridesMap>({});
 
-  const campus = CAMPUSES[campusId];
+  const campus = applyCampusOverride(CAMPUSES[campusId], campusOverrides[campusId]);
 
   useEffect(() => {
     const onPopState = () => {
@@ -84,6 +87,15 @@ export default function App() {
         }
       })
       .catch(() => {});
+
+    fetch('/api/campus-overrides')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.overrides && typeof data.overrides === 'object') {
+          setCampusOverrides(data.overrides);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleToggleSpecialty = (id: string) => {
@@ -126,6 +138,8 @@ export default function App() {
       onPricingUpdated={setPaymentConcepts}
       advisors={advisors}
       onAdvisorsUpdated={setAdvisors}
+      campusOverrides={campusOverrides}
+      onCampusOverridesUpdated={setCampusOverrides}
     />
   );
 

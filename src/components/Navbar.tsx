@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { LogOut, MapPin, Menu, X } from 'lucide-react';
+import { ExternalLink, GraduationCap, LogOut, MapPin, Menu, X } from 'lucide-react';
 import {
   DEFAULT_ADVISOR_CONTACTS,
+  normalizeWebUrl,
   type AdvisorContact,
   type CampusConfig,
   type CampusId,
@@ -31,6 +32,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { theme } = campus;
+  const classesHref = normalizeWebUrl(campus.classesUrl, 'https://prepasaltillo.com.mx');
 
   const scrollToSection = (id: string) => {
     setMobileOpen(false);
@@ -115,7 +117,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       <header
         className={`sticky top-0 z-40 ${theme.stickyHeaderBg} backdrop-blur-md border-b ${theme.stickyHeaderBorder} shadow-xs`}
       >
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 xl:gap-6">
           {/* Zone 1: Brand Wordmark */}
           <a
             href="#inicio"
@@ -123,10 +125,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               e.preventDefault();
               scrollToSection('inicio');
             }}
-            className="flex items-center gap-3 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 rounded-md"
+            className="flex items-center gap-2.5 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 rounded-md"
           >
-            <SchoolCrest className="w-10 h-11 shrink-0" logoSrc={campus.logo} alt={campus.logoAlt} />
-            <span className={`font-bold text-sm sm:text-base tracking-tight ${theme.primaryText} whitespace-nowrap`}>
+            <SchoolCrest className="w-9 h-10 shrink-0" logoSrc={campus.logo} alt={campus.logoAlt} />
+            <span className={`font-bold text-sm xl:text-base tracking-tight ${theme.primaryText} whitespace-nowrap`}>
               {campus.name}
             </span>
           </a>
@@ -134,7 +136,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Zone 2: Concise Single-Line Navigation Links */}
           <nav
             aria-label="Navegación principal"
-            className="hidden lg:flex items-center gap-7 text-sm font-medium text-slate-600"
+            className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-[13px] xl:text-sm font-medium text-slate-600"
           >
             <a
               href="#modalidades"
@@ -194,20 +196,32 @@ export const Navbar: React.FC<NavbarProps> = ({
               <button
                 type="button"
                 onClick={onAdminLogout}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span>Cerrar sesión</span>
+                <span>Salir</span>
               </button>
             )}
           </nav>
 
-          {/* Zone 3: Single Primary Action CTA */}
-          <div className="flex items-center gap-3 shrink-0">
+          {/* Zone 3: Student Classes Portal + Primary Inquiry CTA */}
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={classesHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Portal de clases para alumnos activos (${classesHref})`}
+              className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
+            >
+              <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+              <span>Entrar a clases</span>
+              <ExternalLink className="w-3 h-3 hidden sm:inline shrink-0 opacity-85" />
+            </a>
+
             <button
               type="button"
               onClick={onOpenInquiry}
-              className={`hidden sm:inline-flex items-center justify-center px-4 py-2 text-xs font-semibold ${theme.primaryText} bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs`}
+              className={`hidden sm:inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold ${theme.primaryText} bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs`}
             >
               Solicitar información
             </button>
@@ -227,6 +241,19 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Mobile Drawer */}
         {mobileOpen && (
           <div className="lg:hidden bg-white border-t border-slate-200 px-4 py-4 space-y-2">
+            <a
+              href={classesHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg"
+            >
+              <span className="inline-flex items-center gap-2">
+                <GraduationCap className="w-4 h-4" />
+                <span>Entrar a clases (Alumnos activos)</span>
+              </span>
+              <ExternalLink className="w-4 h-4 shrink-0" />
+            </a>
             <a
               href="#modalidades"
               onClick={(e) => {
