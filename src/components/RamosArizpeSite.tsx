@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  COMPLAINTS_WHATSAPP_CONTACTS,
   DEFAULT_ADVISOR_CONTACTS,
   normalizeWebUrl,
   type AdvisorContact,
@@ -233,7 +234,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
         </div>
 
         {/* Sticky 3-Zone Dark Forest Header (Matches Reference Top Nav + Guinda Accent) */}
-        <header className="sticky top-0 z-40 bg-[#13322B]/95 backdrop-blur-md border-b-4 border-[#611232] shadow-md">
+        <header className="sticky top-0 z-40 bg-[#13322B] backdrop-blur-md border-b-4 border-[#611232] shadow-md">
           <div className="max-w-[1360px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-4 xl:gap-6">
             {/* Zone 1: Brand Mark */}
             <a
@@ -882,7 +883,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
           {/* SECTION 3: DEEP GOBIERNO FOREST PINE BAND — MODALITIES & FAMILY COMMITMENTS */}
           <section
             id="modalidades"
-            className="bg-gradient-to-b from-[#0C231E] via-[#13322B] to-[#0B1E19] text-white border-b-4 border-[#611232]"
+            className="bg-[#13322B] bg-gradient-to-b from-[#0C231E] via-[#13322B] to-[#0B1E19] text-white border-b-4 border-[#611232]"
           >
             <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14 lg:py-20">
               {/* Interactive Modality Selector + Showcase */}
@@ -1003,7 +1004,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   {campus.familyValues.map((val, idx) => (
                     <div
                       key={val.id}
-                      className="p-6 sm:p-7 border-r border-b border-[#BC955C]/25 bg-[#0E2620]/70 flex flex-col justify-between gap-4"
+                      className="p-6 sm:p-7 border-r border-b border-[#BC955C]/25 bg-[#0E2620] flex flex-col justify-between gap-4"
                     >
                       <div>
                         <div className="flex items-center justify-between text-xs font-mono tabular-nums text-[#DDC9A3]">
@@ -1304,6 +1305,28 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                       <span>{adv.display}</span>
                     </a>
                   ))}
+                </div>
+
+                <div className="mt-5 pt-4 border-t border-[#BC955C]/25">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#DDC9A3]">
+                    Quejas y Sugerencias (WhatsApp)
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-2.5">
+                    {COMPLAINTS_WHATSAPP_CONTACTS.map((contact) => (
+                      <a
+                        key={contact.id}
+                        href={`https://wa.me/${contact.raw}?text=${encodeURIComponent(
+                          `Hola, me comunico desde la página de ${campus.name} para enviar una queja o sugerencia:`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#611232] hover:bg-[#7E1842] border border-[#BC955C]/45 text-xs font-bold text-white transition-colors tabular-nums"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5 text-[#DDC9A3]" />
+                        <span>{contact.display}</span>
+                      </a>
+                    ))}
+                  </div>
                 </div>
               </div>
 

@@ -171,6 +171,21 @@ export const DEFAULT_ADVISOR_CONTACTS: AdvisorContact[] = [
   },
 ];
 
+export const COMPLAINTS_WHATSAPP_CONTACTS: AdvisorContact[] = [
+  {
+    id: 'quejas-1',
+    name: 'Buzón Directo',
+    raw: '528441226323',
+    display: '844-122-6323',
+  },
+  {
+    id: 'quejas-2',
+    name: 'Dirección y Familias',
+    raw: '528448802874',
+    display: '844-880-28-74',
+  },
+];
+
 export const DEFAULT_PAYMENT_CONCEPTS: PaymentConcept[] = [
   { id: 'inscripcion', label: 'Inscripción Ciclo Escolar', amount: 1200 },
   { id: 'mensualidad', label: 'Colegiatura Mensual', amount: 950 },
@@ -530,22 +545,22 @@ export const CAMPUSES: Record<CampusId, CampusConfig> = {
       primaryText: 'text-[#0B243E]',
       primaryBorder: 'border-[#0B243E]',
       secondaryText: 'text-[#0F3559]',
-      heroSectionBg: 'bg-gradient-to-b from-[#07192C] via-[#0B243E] to-[#11365C]',
+      heroSectionBg: 'bg-[#0B243E] bg-gradient-to-b from-[#07192C] via-[#0B243E] to-[#11365C]',
       heroGridOverlay: false,
       heroGlowClass:
         'bg-[radial-gradient(ellipse_at_top,_rgba(56,189,248,0.14),transparent_62%)]',
       heroSubText: 'text-sky-100/90',
       heroDividerText: 'text-sky-300/50',
       heroLeadText: 'text-sky-50/90',
-      heroVideoCardBg: 'bg-[#07192C]/92 border-amber-400/35',
-      heroVideoBadgeBg: 'bg-sky-900/80 border-sky-400/30 text-sky-100',
+      heroVideoCardBg: 'bg-[#07192C] border-amber-400/35',
+      heroVideoBadgeBg: 'bg-[#0C4A6E] bg-sky-900/80 border-sky-400/30 text-sky-100',
       heroParentBoxBg:
-        'bg-gradient-to-b from-[#103356]/85 via-[#0C2A48]/85 to-[#09213A]/85 border-white/15',
+        'bg-[#0C2A48] bg-gradient-to-b from-[#103356]/85 via-[#0C2A48]/85 to-[#09213A]/85 border-white/15',
       heroSecondaryBtnBg: 'bg-white hover:bg-sky-50',
       carouselSectionBg: 'bg-white',
       carouselFrameBg: 'bg-[#0B243E] border-slate-200',
       carouselViewportBg: 'bg-[#07192C]',
-      carouselBtnOverlay: 'bg-[#0B243E]/70 hover:bg-[#0B243E]/90',
+      carouselBtnOverlay: 'bg-[#0B243E] hover:bg-[#0F3559]',
       modalitiesSectionBg: 'bg-white',
       valuesSectionBg: 'bg-slate-50/70 border-slate-100',
       valueCardBorder: 'border-slate-200/80',
@@ -560,7 +575,7 @@ export const CAMPUSES: Record<CampusId, CampusConfig> = {
       tintBg: 'bg-sky-50',
       tintBorder: 'border-sky-200',
       tintText: 'text-sky-900',
-      conversionCardBg: 'bg-gradient-to-br from-[#0B243E] via-[#0F3559] to-[#134473] border-sky-800/40',
+      conversionCardBg: 'bg-[#0F3559] bg-gradient-to-br from-[#0B243E] via-[#0F3559] to-[#134473] border-sky-800/40',
       conversionSubText: 'text-sky-200/90',
       conversionText: 'text-sky-100',
       footerBg: 'bg-[#07192C]',
@@ -746,7 +761,7 @@ export const CAMPUSES: Record<CampusId, CampusConfig> = {
       pageBg: 'bg-[#F5F7F6]',
       topBarBg: 'bg-[#0C231E]',
       topBarText: 'text-[#DDC9A3]',
-      stickyHeaderBg: 'bg-[#13322B]/95',
+      stickyHeaderBg: 'bg-[#13322B]',
       stickyHeaderBorder: 'border-[#611232]',
       primaryHex: '#611232',
       secondaryHex: '#13322B',
@@ -770,7 +785,7 @@ export const CAMPUSES: Record<CampusId, CampusConfig> = {
       carouselSectionBg: 'bg-[#F5F7F6]',
       carouselFrameBg: 'bg-[#13322B] border-[#611232]/30',
       carouselViewportBg: 'bg-[#0C231E]',
-      carouselBtnOverlay: 'bg-[#611232]/80 hover:bg-[#611232]',
+      carouselBtnOverlay: 'bg-[#611232] hover:bg-[#821843]',
       modalitiesSectionBg: 'bg-[#13322B]',
       valuesSectionBg: 'bg-[#F5F7F6] border-[#611232]/15',
       valueCardBorder: 'border-[#D1D5DB]',
@@ -786,7 +801,7 @@ export const CAMPUSES: Record<CampusId, CampusConfig> = {
       tintBorder: 'border-[#611232]/25',
       tintText: 'text-[#611232]',
       conversionCardBg:
-        'bg-gradient-to-br from-[#0C231E] via-[#13322B] to-[#611232] border-[#BC955C]/40',
+        'bg-[#13322B] bg-gradient-to-br from-[#0C231E] via-[#13322B] to-[#611232] border-[#BC955C]/40',
       conversionSubText: 'text-[#DDC9A3]',
       conversionText: 'text-white',
       footerBg: 'bg-[#0C231E]',

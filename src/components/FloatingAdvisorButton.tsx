@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Headphones, MessageCircle, Phone, Send, X } from 'lucide-react';
+import { ExternalLink, Headphones, MessageCircle, MessageSquare, Phone, Send, X } from 'lucide-react';
 import {
+  COMPLAINTS_WHATSAPP_CONTACTS,
   DEFAULT_ADVISOR_CONTACTS,
   type AdvisorContact,
   type CampusConfig,
@@ -48,6 +49,10 @@ export const FloatingAdvisorButton: React.FC<FloatingAdvisorButtonProps> = ({
 
   const prefilledMessage = encodeURIComponent(
     `Hola, soy aspirante de ${campus.name} y me gustaría recibir orientación de un asesor sobre inscripciones y modalidades.`
+  );
+
+  const complaintsMessage = encodeURIComponent(
+    `Hola, me comunico desde la página de ${campus.name} para enviar una queja o sugerencia:`
   );
 
   return (
@@ -146,6 +151,38 @@ export const FloatingAdvisorButton: React.FC<FloatingAdvisorButtonProps> = ({
               <Send className="w-3.5 h-3.5" />
               <span>Solicitar que un asesor me contacte</span>
             </button>
+
+            {/* Quejas y Sugerencias WhatsApp */}
+            <div className="pt-2.5 mt-1 border-t border-slate-200 space-y-2">
+              <div className="flex items-center gap-1.5">
+                <MessageSquare className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-800">
+                  Quejas y Sugerencias (WhatsApp)
+                </p>
+              </div>
+              {COMPLAINTS_WHATSAPP_CONTACTS.map((contact) => (
+                <a
+                  key={contact.id}
+                  href={`https://wa.me/${contact.raw}?text=${complaintsMessage}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 transition-colors"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <MessageCircle className="w-4 h-4 text-amber-700 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-slate-900 truncate">
+                        {contact.name}
+                      </p>
+                      <p className="text-xs font-mono text-amber-900 tabular-nums">
+                        {contact.display}
+                      </p>
+                    </div>
+                  </div>
+                  <ExternalLink className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                </a>
+              ))}
+            </div>
           </div>
         </div>
       )}

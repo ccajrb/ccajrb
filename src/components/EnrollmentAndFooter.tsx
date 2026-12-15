@@ -1,6 +1,7 @@
 import React from 'react';
-import { MapPin, MessageCircle, ExternalLink } from 'lucide-react';
+import { MapPin, MessageCircle, MessageSquare, ExternalLink } from 'lucide-react';
 import {
+  COMPLAINTS_WHATSAPP_CONTACTS,
   DEFAULT_ADVISOR_CONTACTS,
   type AdvisorContact,
   type CampusConfig,
@@ -212,6 +213,33 @@ export const EnrollmentAndFooter: React.FC<EnrollmentAndFooterProps> = ({
               <p className="mt-4 text-xs text-slate-400 leading-relaxed">
                 Resuelve tus dudas sobre horarios, colegiaturas y el curso de nivelación de agosto.
               </p>
+
+              <div className="mt-5 pt-4 border-t border-white/10">
+                <h4 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-300">
+                  <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                  <span>QUEJAS Y SUGERENCIAS</span>
+                </h4>
+                <ul className="mt-2.5 space-y-2 text-sm font-mono tabular-nums">
+                  {COMPLAINTS_WHATSAPP_CONTACTS.map((contact) => (
+                    <li key={contact.id}>
+                      <a
+                        href={`https://wa.me/${contact.raw}?text=${encodeURIComponent(
+                          `Hola, me comunico desde la página de ${campus.name} para enviar una queja o sugerencia:`
+                        )}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 text-slate-200 hover:text-amber-300 transition-colors"
+                      >
+                        <MessageCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span>{contact.display}</span>
+                        <span className="font-sans text-[11px] text-slate-400">
+                          (WhatsApp)
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
 
             {/* Column 4: Accesos Directos */}
