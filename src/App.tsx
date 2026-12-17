@@ -21,19 +21,8 @@ import {
   type PaymentConcept,
 } from './campusConfig';
 
-const LazyRvoeCoahuilaApp = React.lazy(() =>
-  import('./components/RvoeCoahuilaApp').then((m) => ({ default: m.RvoeCoahuilaApp }))
-);
-
-function isRvoeRoute(): boolean {
-  if (typeof window === 'undefined') return false;
-  const p = window.location.pathname.toLowerCase();
-  return p === '/rvoe' || p.startsWith('/rvoe/');
-}
-
 export default function App() {
   const [campusId, setCampusId] = useState<CampusId>(() => resolveInitialCampus());
-  const [onRvoeRoute, setOnRvoeRoute] = useState<boolean>(() => isRvoeRoute());
   const [activeModal, setActiveModal] = useState<ActiveModalState>({ type: 'none' });
   const [selectedSpecialtyIds, setSelectedSpecialtyIds] = useState<string[]>([]);
   const [openAdminSignal, setOpenAdminSignal] = useState(0);
@@ -49,7 +38,6 @@ export default function App() {
 
   useEffect(() => {
     const onPopState = () => {
-      setOnRvoeRoute(isRvoeRoute());
       setCampusId(resolveInitialCampus());
       setSelectedSpecialtyIds([]);
     };
@@ -58,7 +46,6 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (onRvoeRoute) return;
     document.title = campus.institute
       ? `${campus.name} | ${campus.institute}`
       : `${campus.name} | Bachillerato SEP Coahuila`;
@@ -66,7 +53,7 @@ export default function App() {
     if (iconLink) {
       iconLink.href = campus.logo;
     }
-  }, [campus, onRvoeRoute]);
+  }, [campus]);
 
   const handleSelectCampus = (nextCampus: CampusId) => {
     if (nextCampus === campusId) return;
@@ -179,20 +166,6 @@ export default function App() {
       />
     </div>
   );
-
-  if (onRvoeRoute) {
-    return (
-      <React.Suspense
-        fallback={
-          <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-600">
-            Cargando gestor de documentos RVOE Coahuila...
-          </div>
-        }
-      >
-        <LazyRvoeCoahuilaApp />
-      </React.Suspense>
-    );
-  }
 
   if (campusId === 'ramos-arizpe') {
     return (
