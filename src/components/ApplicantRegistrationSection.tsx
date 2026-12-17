@@ -521,8 +521,13 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   // Load saved applicant session (Folio + Teléfono/CURP lookup) on mount if present
   useEffect(() => {
     fetch('/api/staff/status')
-      .then((res) => res.json())
+      .then(async (res) => {
+        const ct = res.headers.get('content-type') || '';
+        if (!res.ok || !ct.includes('application/json')) return null;
+        return res.json();
+      })
       .then((data) => {
+        if (!data) return;
         if (typeof data?.configured === 'boolean') {
           setStaffConfigured(data.configured);
         }
@@ -1114,6 +1119,13 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: cleanUser, passcode: cleanPass }),
       });
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        setStaffAuthError(
+          'Este dominio está corriendo en alojamiento estático (Hostinger) sin servidor Control Escolar activo.'
+        );
+        return;
+      }
       const data = await res.json();
       if (!res.ok) {
         setStaffAuthError(data.error || 'No se pudo iniciar sesión.');

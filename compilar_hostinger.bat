@@ -27,8 +27,12 @@ if not exist "package.json" (
   exit /b 1
 )
 
-if not exist "node_modules\" (
-  echo [1/3] Instalando dependencias por primera vez...
+set NEED_INSTALL=0
+if not exist "node_modules\" set NEED_INSTALL=1
+if not exist "node_modules\xlsx\" set NEED_INSTALL=1
+
+if "%NEED_INSTALL%"=="1" (
+  echo [1/3] Instalando dependencias del proyecto...
   call npm install --legacy-peer-deps
   if errorlevel 1 (
     echo.
