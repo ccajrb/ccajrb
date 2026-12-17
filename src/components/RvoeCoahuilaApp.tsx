@@ -24,7 +24,7 @@ import {
   type RvoeExpedienteData,
   type RvoeModalidad,
   type RvoeNivel,
-} from '../data/rvoeCoahuilaDocs';
+} from '../utils/rvoeCoahuilaDocs';
 import {
   downloadFullRvoeExpedientePdf,
   downloadSingleRvoeDocPdf,

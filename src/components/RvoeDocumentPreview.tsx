@@ -3,7 +3,7 @@ import {
   computeMapaTotals,
   RVOE_COAHUILA_DOCS,
   type RvoeExpedienteData,
-} from '../data/rvoeCoahuilaDocs';
+} from '../utils/rvoeCoahuilaDocs';
 
 interface RvoeDocumentPreviewProps {
   expediente: RvoeExpedienteData;

@@ -4,7 +4,7 @@ import {
   RVOE_COAHUILA_DOCS,
   type RvoeDocDefinition,
   type RvoeExpedienteData,
-} from '../data/rvoeCoahuilaDocs';
+} from './rvoeCoahuilaDocs';
 
 const PAGE_W = 215.9; // Carta width mm
 const PAGE_H = 279.4; // Carta height mm

@@ -9,7 +9,7 @@ import {
   type MapaAsignaturaItem,
   type ProgramaAsignaturaItem,
   type RvoeExpedienteData,
-} from '../data/rvoeCoahuilaDocs';
+} from '../utils/rvoeCoahuilaDocs';
 
 interface RvoeDocumentEditorProps {
   expediente: RvoeExpedienteData;
