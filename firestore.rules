@@ -203,6 +203,140 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    // 3b. Control Escolar Validation Blueprints
+    function isValidSitePricingConfig(data) {
+      return data.keys().hasAll(['concepts', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['concepts', 'updatedBy', 'updatedAt']) &&
+        data.concepts is list && data.concepts.size() >= 1 && data.concepts.size() <= 20 &&
+        data.concepts[0] is map &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidSiteAdvisorsConfig(data) {
+      return data.keys().hasAll(['advisors', 'updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly(['advisors', 'updatedBy', 'updatedAt']) &&
+        data.advisors is list && data.advisors.size() >= 1 && data.advisors.size() <= 15 &&
+        data.advisors[0] is map &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidCampusOverrideDoc(data) {
+      return data.keys().hasAll(['updatedBy', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'logo', 'registrations', 'rvoeNote', 'address', 'topNotice',
+          'classesUrl', 'prepaAbiertaPricing', 'communitySlides',
+          'updatedBy', 'updatedAt'
+        ]) &&
+        (!('logo' in data) || (data.logo is string && data.logo.size() <= 450000)) &&
+        (!('registrations' in data) || (data.registrations is list && data.registrations.size() <= 10 && (data.registrations.size() == 0 || data.registrations[0] is map))) &&
+        (!('rvoeNote' in data) || (data.rvoeNote is string && data.rvoeNote.size() <= 400)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('topNotice' in data) || (data.topNotice is string && data.topNotice.size() <= 240)) &&
+        (!('classesUrl' in data) || (data.classesUrl is string && data.classesUrl.size() <= 500)) &&
+        (!('prepaAbiertaPricing' in data) || data.prepaAbiertaPricing is map) &&
+        (!('communitySlides' in data) || (data.communitySlides is list && data.communitySlides.size() <= 12 && (data.communitySlides.size() == 0 || data.communitySlides[0] is map))) &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidCampusMediaDoc(data, mediaId) {
+      return data.keys().hasAll(['id', 'fileName', 'mimeType', 'dataUrl', 'uploadedBy', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'fileName', 'mimeType', 'dataUrl', 'uploadedBy', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.id == mediaId &&
+        data.fileName is string && data.fileName.size() <= 160 &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+        data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 550000 &&
+        isValidId(data.uploadedBy) &&
+        data.uploadedBy == request.auth.uid &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidInquiryDoc(data, docId) {
+      return data.keys().hasAll([
+          'id', 'folio', 'studentName', 'parentName', 'phone', 'email',
+          'modality', 'specialties', 'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'folio', 'studentName', 'parentName', 'phone', 'email',
+          'modality', 'specialties', 'notes', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.folio is string && data.folio.size() >= 3 && data.folio.size() <= 40 &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 160 &&
+        data.parentName is string && data.parentName.size() <= 160 &&
+        data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 20 &&
+        data.email is string && data.email.size() <= 160 &&
+        data.modality is string && data.modality.size() <= 100 &&
+        data.specialties is list && data.specialties.size() <= 6 &&
+        (data.specialties.size() == 0 || data.specialties[0] is string) &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.status in ['pendiente', 'contactado'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidApplicantDoc(data, docId) {
+      return data.keys().hasAll([
+          'id', 'folio', 'etapa', 'plantel', 'nombreCompleto', 'curp',
+          'fechaNacimiento', 'telefono', 'correo', 'secundariaProcedencia',
+          'promedioSecundaria', 'modalidad', 'especialidades', 'tutorNombre',
+          'tutorParentesco', 'tutorTelefono', 'domicilio', 'documents',
+          'accessKey', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'folio', 'etapa', 'plantel', 'nombreCompleto', 'curp',
+          'fechaNacimiento', 'telefono', 'correo', 'secundariaProcedencia',
+          'promedioSecundaria', 'modalidad', 'especialidades', 'tutorNombre',
+          'tutorParentesco', 'tutorTelefono', 'domicilio', 'documents',
+          'accessKey', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.folio is string && data.folio.size() >= 3 && data.folio.size() <= 40 &&
+        data.etapa in ['prospecto', 'inscrito'] &&
+        data.plantel in ['saltillo', 'ramos-arizpe'] &&
+        data.nombreCompleto is string && data.nombreCompleto.size() >= 2 && data.nombreCompleto.size() <= 160 &&
+        data.curp is string && data.curp.size() <= 20 &&
+        data.fechaNacimiento is string && data.fechaNacimiento.size() <= 30 &&
+        data.telefono is string && data.telefono.size() >= 10 && data.telefono.size() <= 20 &&
+        data.correo is string && data.correo.size() <= 160 &&
+        data.secundariaProcedencia is string && data.secundariaProcedencia.size() <= 180 &&
+        data.promedioSecundaria is string && data.promedioSecundaria.size() <= 20 &&
+        data.modalidad is string && data.modalidad.size() <= 120 &&
+        data.especialidades is list && data.especialidades.size() <= 6 &&
+        (data.especialidades.size() == 0 || data.especialidades[0] is string) &&
+        data.tutorNombre is string && data.tutorNombre.size() <= 160 &&
+        data.tutorParentesco is string && data.tutorParentesco.size() <= 60 &&
+        data.tutorTelefono is string && data.tutorTelefono.size() <= 20 &&
+        data.domicilio is string && data.domicilio.size() <= 300 &&
+        data.documents is map &&
+        isValidId(data.accessKey) && data.accessKey.size() >= 16 && data.accessKey.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidApplicantFileDoc(data, docKey) {
+      return data.keys().hasAll(['docKey', 'fileName', 'mimeType', 'fileSize', 'dataUrl', 'uploadedAt']) &&
+        data.keys().hasOnly(['docKey', 'fileName', 'mimeType', 'fileSize', 'dataUrl', 'uploadedAt']) &&
+        data.docKey == docKey &&
+        docKey in [
+          'actaNacimiento', 'curpDoc', 'certificadoSecundaria',
+          'comprobanteDomicilio', 'ineTutor', 'fotografia'
+        ] &&
+        data.fileName is string && data.fileName.size() <= 160 &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] &&
+        data.fileSize is int && data.fileSize >= 1 && data.fileSize <= 10485760 &&
+        data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 850000 &&
+        data.uploadedAt is timestamp && data.uploadedAt == request.time;
+    }
+
     // 4. Collection Rules
 
     // Admin grants
@@ -327,6 +461,107 @@ service cloud.firestore {
         isAdmin() ||
         (isActiveStaff() && canAccessCampus(existing().plantel) && existing().createdByUid == request.auth.uid)
       );
+    }
+
+    // Public pricing & advisors config (read by website, updated by Admin)
+    match /siteConfig/{configId} {
+      allow get: if configId in ['pricing', 'advisors'];
+      allow list: if false;
+      allow create, update: if isValidId(configId) && isAdmin() && (
+        (configId == 'pricing' && isValidSitePricingConfig(incoming())) ||
+        (configId == 'advisors' && isValidSiteAdvisorsConfig(incoming()))
+      );
+      allow delete: if false;
+    }
+
+    // Public campus customization overrides (read by website, updated by Admin)
+    match /campusOverrides/{campusId} {
+      allow get: if campusId in ['saltillo', 'ramos-arizpe'];
+      allow list: if false;
+      allow create, update: if isValidId(campusId) &&
+        campusId in ['saltillo', 'ramos-arizpe'] &&
+        isAdmin() &&
+        isValidCampusOverrideDoc(incoming());
+      allow delete: if false;
+    }
+
+    // Individual compressed campus media images (read by website, managed by Admin)
+    match /campusMedia/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if false;
+      allow create, update: if isValidId(mediaId) &&
+        isAdmin() &&
+        isValidCampusMediaDoc(incoming(), mediaId);
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
+    // Public visitor info requests (create-only pending, managed by active staff)
+    match /inquiries/{inquiryId} {
+      allow get: if isValidId(inquiryId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(inquiryId) &&
+        isValidInquiryDoc(incoming(), inquiryId) &&
+        incoming().status == 'pendiente' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(inquiryId) &&
+        isActiveStaff() &&
+        isValidInquiryDoc(incoming(), inquiryId) &&
+        incoming().id == existing().id &&
+        incoming().folio == existing().folio &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isValidId(inquiryId) && isAdmin();
+    }
+
+    // Applicants (strictly no public listing; staff reads/reviews all; capability-hash ID allows applicant single-doc access)
+    match /applicants/{applicantId} {
+      allow get: if isValidId(applicantId) && (
+        isActiveStaff() ||
+        applicantId.size() >= 48
+      );
+      allow list: if isActiveStaff();
+      allow create: if isValidId(applicantId) &&
+        applicantId.size() >= 48 &&
+        isValidApplicantDoc(incoming(), applicantId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(applicantId) &&
+        isValidApplicantDoc(incoming(), applicantId) &&
+        incoming().id == existing().id &&
+        incoming().folio == existing().folio &&
+        incoming().accessKey == existing().accessKey &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isActiveStaff() || (
+            applicantId.size() >= 48 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'etapa', 'nombreCompleto', 'curp', 'fechaNacimiento', 'telefono',
+              'correo', 'secundariaProcedencia', 'promedioSecundaria',
+              'modalidad', 'especialidades', 'tutorNombre', 'tutorParentesco',
+              'tutorTelefono', 'domicilio', 'documents', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(applicantId) && isAdmin();
+
+      match /files/{docKey} {
+        allow get: if isValidId(applicantId) && (
+          isActiveStaff() ||
+          applicantId.size() >= 48
+        );
+        allow list: if isActiveStaff();
+        allow create, update: if isValidId(applicantId) &&
+          isValidApplicantFileDoc(incoming(), docKey) && (
+            isActiveStaff() ||
+            applicantId.size() >= 48
+          );
+        allow delete: if isValidId(applicantId) && (
+          isActiveStaff() ||
+          applicantId.size() >= 48
+        );
+      }
     }
   }
 }

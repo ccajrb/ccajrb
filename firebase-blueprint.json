@@ -358,6 +358,221 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SitePricingConfig": {
+      "title": "SitePricingConfig",
+      "description": "Public tuition and enrollment payment concepts shown on the website.",
+      "type": "object",
+      "properties": {
+        "concepts": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["concepts", "updatedBy", "updatedAt"]
+    },
+    "SiteAdvisorsConfig": {
+      "title": "SiteAdvisorsConfig",
+      "description": "Public academic advisor WhatsApp contact list shown on the website.",
+      "type": "object",
+      "properties": {
+        "advisors": {
+          "type": "array"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["advisors", "updatedBy", "updatedAt"]
+    },
+    "CampusOverrideDoc": {
+      "title": "CampusOverrideDoc",
+      "description": "Public customizable campus configuration (logo, RVOEs, address, banner slides, classes URL, Prepa Abierta pricing).",
+      "type": "object",
+      "properties": {
+        "logo": { "type": "string", "maxLength": 450000 },
+        "registrations": { "type": "array" },
+        "rvoeNote": { "type": "string", "maxLength": 400 },
+        "address": { "type": "string", "maxLength": 300 },
+        "topNotice": { "type": "string", "maxLength": 240 },
+        "classesUrl": { "type": "string", "maxLength": 500 },
+        "prepaAbiertaPricing": { "type": "object" },
+        "communitySlides": { "type": "array" },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedBy", "updatedAt"]
+    },
+    "CampusMediaDoc": {
+      "title": "CampusMediaDoc",
+      "description": "Individual compressed campus image (logo or banner slide) stored as a data URL.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "dataUrl": { "type": "string", "minLength": 20, "maxLength": 550000 },
+        "uploadedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fileName", "mimeType", "dataUrl", "uploadedBy", "createdAt"]
+    },
+    "InquiryDoc": {
+      "title": "InquiryDoc",
+      "description": "Information request submitted by visitors from the public site modal.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "folio": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "parentName": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "email": { "type": "string", "maxLength": 160 },
+        "modality": { "type": "string", "maxLength": 100 },
+        "specialties": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pendiente", "contactado"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "folio",
+        "studentName",
+        "parentName",
+        "phone",
+        "email",
+        "modality",
+        "specialties",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApplicantDoc": {
+      "title": "ApplicantDoc",
+      "description": "Applicant enrollment profile with capability-key lookup hash for static hosting compatibility.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "folio": { "type": "string", "minLength": 3, "maxLength": 40 },
+        "etapa": { "type": "string", "enum": ["prospecto", "inscrito"] },
+        "plantel": { "type": "string", "enum": ["saltillo", "ramos-arizpe"] },
+        "nombreCompleto": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "curp": { "type": "string", "maxLength": 20 },
+        "fechaNacimiento": { "type": "string", "maxLength": 30 },
+        "telefono": { "type": "string", "minLength": 10, "maxLength": 20 },
+        "correo": { "type": "string", "maxLength": 160 },
+        "secundariaProcedencia": { "type": "string", "maxLength": 180 },
+        "promedioSecundaria": { "type": "string", "maxLength": 20 },
+        "modalidad": { "type": "string", "maxLength": 120 },
+        "especialidades": { "type": "array" },
+        "tutorNombre": { "type": "string", "maxLength": 160 },
+        "tutorParentesco": { "type": "string", "maxLength": 60 },
+        "tutorTelefono": { "type": "string", "maxLength": 20 },
+        "domicilio": { "type": "string", "maxLength": 300 },
+        "documents": { "type": "object" },
+        "accessKey": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "folio",
+        "etapa",
+        "plantel",
+        "nombreCompleto",
+        "curp",
+        "fechaNacimiento",
+        "telefono",
+        "correo",
+        "secundariaProcedencia",
+        "promedioSecundaria",
+        "modalidad",
+        "especialidades",
+        "tutorNombre",
+        "tutorParentesco",
+        "tutorTelefono",
+        "domicilio",
+        "documents",
+        "accessKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ApplicantFileDoc": {
+      "title": "ApplicantFileDoc",
+      "description": "Compressed image or small PDF attachment for an applicant document.",
+      "type": "object",
+      "properties": {
+        "docKey": {
+          "type": "string",
+          "enum": [
+            "actaNacimiento",
+            "curpDoc",
+            "certificadoSecundaria",
+            "comprobanteDomicilio",
+            "ineTutor",
+            "fotografia"
+          ]
+        },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+        },
+        "fileSize": { "type": "integer" },
+        "dataUrl": { "type": "string", "minLength": 20, "maxLength": 850000 },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["docKey", "fileName", "mimeType", "fileSize", "dataUrl", "uploadedAt"]
     }
   },
   "firestore": {
@@ -384,6 +599,30 @@
     "/secondaryProspects/{prospectId}": {
       "schema": { "$ref": "#/entities/SecondaryProspectDoc" },
       "description": "Secundarias Egreso Julio 2027 prospect slips scoped by campus and active verified staff."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SitePricingConfig" },
+      "description": "Public pricing and advisors configuration edited exclusively by Admins."
+    },
+    "/campusOverrides/{campusId}": {
+      "schema": { "$ref": "#/entities/CampusOverrideDoc" },
+      "description": "Public campus customization overrides edited exclusively by Admins."
+    },
+    "/campusMedia/{mediaId}": {
+      "schema": { "$ref": "#/entities/CampusMediaDoc" },
+      "description": "Individual compressed logo and banner image assets edited exclusively by Admins."
+    },
+    "/inquiries/{inquiryId}": {
+      "schema": { "$ref": "#/entities/InquiryDoc" },
+      "description": "Public visitor inquiries (create-only) read and managed by active staff."
+    },
+    "/applicants/{applicantId}": {
+      "schema": { "$ref": "#/entities/ApplicantDoc" },
+      "description": "Applicant records keyed by high-entropy capability hash for private folio+phone/CURP lookup; listing restricted to active staff."
+    },
+    "/applicants/{applicantId}/files/{docKey}": {
+      "schema": { "$ref": "#/entities/ApplicantFileDoc" },
+      "description": "Compressed applicant document attachments under the capability-keyed applicant record."
     }
   }
 }

@@ -17,6 +17,7 @@ import {
   type PaymentConcept,
   type SpecialtyItem,
 } from '../campusConfig';
+import { createCloudInquiry } from '../utils/controlEscolarFirebase';
 
 export type ActiveModalState =
   | { type: 'none' }
@@ -163,27 +164,18 @@ export const InteractiveModals: React.FC<InteractiveModalsProps> = ({
     setInquiryError('');
     setInquirySubmitting(true);
     try {
-      const res = await fetch('/api/inquiries', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          studentName: studentName.trim(),
-          parentName: parentName.trim(),
-          phone: cleanedPhone,
-          email: email.trim(),
-          modality: modalityChoice,
-          specialties: selectedSpecialtiesNames,
-          notes: inquiryNotes.trim()
-            ? `[Plantel ${campus.label}] ${inquiryNotes.trim()}`
-            : `Plantel ${campus.label}`,
-        }),
+      const inquiry = await createCloudInquiry(campus.id, {
+        studentName: studentName.trim(),
+        parentName: parentName.trim(),
+        phone: cleanedPhone,
+        email: email.trim(),
+        modality: modalityChoice,
+        specialties: selectedSpecialtiesNames,
+        notes: inquiryNotes.trim()
+          ? `[Plantel ${campus.label}] ${inquiryNotes.trim()}`
+          : `Plantel ${campus.label}`,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setInquiryError(data.error || 'No se pudo enviar tu solicitud. Intenta de nuevo.');
-        return;
-      }
-      setInquiryFolio(data?.inquiry?.folio || '');
+      setInquiryFolio(inquiry.folio || '');
       setInquirySubmitted(true);
     } catch {
       setInquiryError('Error de conexión al guardar la solicitud. Intenta de nuevo.');

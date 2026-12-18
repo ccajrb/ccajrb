@@ -5,6 +5,7 @@ export default [
     ignores: [
       'dist/**/*',
       'dist-campanas/**/*',
+      'dist-admin/**/*',
       'dist-rvoe/**/*',
       'node_modules/**/*',
       'src/**/*',

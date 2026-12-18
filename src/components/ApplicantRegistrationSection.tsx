@@ -51,9 +51,55 @@ import {
   type PaymentConcept,
 } from '../campusConfig';
 import {
+  EmailAuthProvider,
+  onAuthStateChanged,
+  reauthenticateWithCredential,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updatePassword,
+} from 'firebase/auth';
+import {
   buildApplicantPdfBlobUrl,
   type PrintableAttachmentItem,
 } from '../utils/generateApplicantPdf';
+import {
+  doc,
+  serverTimestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import {
+  auth,
+  db,
+  googleProvider,
+  mapFirebaseAuthError,
+} from '../firebase';
+import {
+  checkUserIsAdmin,
+  createOrEnsureUserProfile,
+  fetchUserProfile,
+  sanitizeUsername,
+  triggerPasswordResetEmail,
+  type StaffRole,
+} from '../utils/campanasFirebaseService';
+import {
+  createCloudApplicant,
+  fetchCloudApplicantFileBlobUrl,
+  fetchCloudApplicants,
+  fetchCloudInquiries,
+  lookupCloudApplicant,
+  removeCloudApplicantDocument,
+  saveCloudAdvisors,
+  saveCloudCampusOverride,
+  saveCloudClassesUrls,
+  saveCloudPrepaAbiertaPricing,
+  saveCloudPricing,
+  updateCloudApplicantEnrollment,
+  updateCloudDocumentReview,
+  updateCloudInquiryStatus,
+  uploadCampusMediaToCloud,
+  uploadCloudApplicantDocument,
+} from '../utils/controlEscolarFirebase';
 import { SchoolCrest } from './SchoolCrest';
 
 export type DocKey =
@@ -287,14 +333,18 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   const [activeApplicant, setActiveApplicant] = useState<ApplicantProfile | null>(null);
   const [applicantToken, setApplicantToken] = useState<string>('');
 
-  // Control Escolar / Administrador session kept strictly in React memory
+  // Control Escolar / Administrador session backed by Firebase Auth
   const [staffToken, setStaffToken] = useState<string>('');
-  const [staffConfigured, setStaffConfigured] = useState<boolean>(true);
-  const [staffEnvConfigured, setStaffEnvConfigured] = useState<boolean>(false);
+  const [staffRole, setStaffRole] = useState<StaffRole>('pendiente');
+  const [staffEmail, setStaffEmail] = useState<string>('');
+  const [staffIsGoogleUser, setStaffIsGoogleUser] = useState<boolean>(false);
+  const [staffConfigured] = useState<boolean>(true);
+  const [staffEnvConfigured] = useState<boolean>(false);
   const [staffUsername, setStaffUsername] = useState<string>('');
   const [staffUsernameInput, setStaffUsernameInput] = useState<string>('');
   const [staffPasscodeInput, setStaffPasscodeInput] = useState<string>('');
   const [staffAuthError, setStaffAuthError] = useState<string>('');
+  const [staffAuthInfo, setStaffAuthInfo] = useState<string>('');
   const [staffAuthLoading, setStaffAuthLoading] = useState<boolean>(false);
   const [staffApplicants, setStaffApplicants] = useState<ApplicantProfile[]>([]);
   const [staffInquiries, setStaffInquiries] = useState<InquiryRecord[]>([]);
@@ -518,24 +568,44 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     });
   }, [campusOverrides]);
 
-  // Load saved applicant session (Folio + Teléfono/CURP lookup) on mount if present
+  // Subscribe to Firebase Auth & load saved applicant session (Folio + Teléfono)
   useEffect(() => {
-    fetch('/api/staff/status')
-      .then(async (res) => {
-        const ct = res.headers.get('content-type') || '';
-        if (!res.ok || !ct.includes('application/json')) return null;
-        return res.json();
-      })
-      .then((data) => {
-        if (!data) return;
-        if (typeof data?.configured === 'boolean') {
-          setStaffConfigured(data.configured);
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      if (!fbUser) {
+        setStaffToken('');
+        setStaffUsername('');
+        setStaffEmail('');
+        setStaffRole('pendiente');
+        setStaffIsGoogleUser(false);
+        return;
+      }
+
+      const isGoogle = fbUser.providerData.some((p) => p.providerId === 'google.com');
+      setStaffIsGoogleUser(isGoogle);
+      setStaffEmail(fbUser.email || '');
+
+      if (!fbUser.emailVerified) {
+        setStaffToken('');
+        return;
+      }
+
+      try {
+        const isAdm = await checkUserIsAdmin(fbUser);
+        const prof = await fetchUserProfile(fbUser.uid);
+        const effectiveActive = isAdm || Boolean(prof?.active && prof.role !== 'pendiente');
+        if (!effectiveActive) {
+          setStaffToken('');
+          setStaffRole('pendiente');
+          return;
         }
-        if (typeof data?.envConfigured === 'boolean') {
-          setStaffEnvConfigured(data.envConfigured);
-        }
-      })
-      .catch(() => {});
+        setStaffRole(isAdm ? 'admin' : prof?.role || 'asesor');
+        setStaffUsername(prof?.username || fbUser.displayName || fbUser.email || 'Admin');
+        setStaffToken(fbUser.uid);
+        void loadStaffApplicants(fbUser.uid);
+      } catch {
+        setStaffToken('');
+      }
+    });
 
     try {
       const saved = sessionStorage.getItem(SESSION_APPLICANT_KEY);
@@ -543,16 +613,11 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
         const parsed = JSON.parse(saved) as { folio?: string; contact?: string; curp?: string };
         const contactValue = parsed.contact || parsed.curp;
         if (parsed.folio && contactValue) {
-          fetch('/api/applicants/lookup', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ folio: parsed.folio, contact: contactValue }),
-          })
-            .then((res) => (res.ok ? res.json() : null))
-            .then((data) => {
-              if (data?.applicant && data?.accessToken) {
-                setActiveApplicant(data.applicant);
-                setApplicantToken(data.accessToken);
+          lookupCloudApplicant(parsed.folio, contactValue)
+            .then((result) => {
+              if (result?.applicant && result?.accessToken) {
+                setActiveApplicant(result.applicant);
+                setApplicantToken(result.accessToken);
               }
             })
             .catch(() => {});
@@ -561,6 +626,8 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     } catch {
       // Ignore storage failures
     }
+
+    return () => unsubscribe();
   }, []);
 
   // Sync note drafts when activeApplicant changes
@@ -573,23 +640,12 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     setNoteDrafts(drafts);
   }, [activeApplicant]);
 
-  // Fetch secure file blob URL
+  // Fetch applicant file blob URL directly from Firestore
   const fetchAuthorizedFileUrl = useCallback(
     async (applicantId: string, docKey: DocKey): Promise<string> => {
-      const headers: Record<string, string> = {};
-      if (staffToken) {
-        headers.Authorization = `Bearer ${staffToken}`;
-      } else if (applicantToken) {
-        headers['x-applicant-token'] = applicantToken;
-      }
-      const res = await fetch(`/api/applicants/${applicantId}/files/${docKey}`, { headers });
-      if (!res.ok) {
-        throw new Error('No se pudo cargar el archivo adjunto.');
-      }
-      const blob = await res.blob();
-      return URL.createObjectURL(blob);
+      return fetchCloudApplicantFileBlobUrl(applicantId, docKey);
     },
-    [applicantToken, staffToken]
+    []
   );
 
   // Load image and PDF attachments for print preview & PDF generation (one page per document)
@@ -644,13 +700,17 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   }, [activeTab, activeApplicant, includePhotoAttachments, fetchAuthorizedFileUrl]);
 
   const handleStaffLogout = useCallback(() => {
+    void signOut(auth);
     setStaffToken('');
     setStaffUsername('');
+    setStaffEmail('');
+    setStaffRole('pendiente');
     setStaffUsernameInput('');
     setStaffApplicants([]);
     setStaffInquiries([]);
     setStaffPasscodeInput('');
     setStaffAuthError('');
+    setStaffAuthInfo('');
     setPricingMessage('');
     setPricingError('');
     setAdvisorsMessage('');
@@ -683,31 +743,17 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     }
   }, [logoutAdminSignal, handleStaffLogout]);
 
-  const loadStaffApplicants = async (token: string) => {
+  const loadStaffApplicants = async (_token?: string) => {
     setStaffLoadingList(true);
     try {
-      const [appRes, inqRes] = await Promise.all([
-        fetch('/api/staff/applicants', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
-        fetch('/api/staff/inquiries', {
-          headers: { Authorization: `Bearer ${token}` },
-        }),
+      const [apps, inqs] = await Promise.all([
+        fetchCloudApplicants(),
+        fetchCloudInquiries(),
       ]);
-      if (appRes.ok) {
-        const data = await appRes.json();
-        if (Array.isArray(data.applicants)) {
-          setStaffApplicants(data.applicants);
-        }
-      }
-      if (inqRes.ok) {
-        const inqData = await inqRes.json();
-        if (Array.isArray(inqData.inquiries)) {
-          setStaffInquiries(inqData.inquiries);
-        }
-      }
+      setStaffApplicants(apps);
+      setStaffInquiries(inqs);
     } catch {
-      // Ignore network issues
+      // Ignore permission / offline errors gracefully
     } finally {
       setStaffLoadingList(false);
     }
@@ -716,20 +762,12 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   const handleUpdateInquiryStatus = async (id: string, status: 'pendiente' | 'contactado') => {
     if (!staffToken) return;
     try {
-      const res = await fetch(`/api/staff/inquiries/${id}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${staffToken}`,
-        },
-        body: JSON.stringify({ status }),
-      });
-      const data = await res.json();
-      if (res.ok && data.inquiry) {
-        setStaffInquiries((prev) =>
-          prev.map((item) => (item.id === data.inquiry.id ? data.inquiry : item))
-        );
-      }
+      await updateCloudInquiryStatus(id, status);
+      setStaffInquiries((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, status, updatedAt: new Date().toISOString() } : item
+        )
+      );
     } catch {
       // Ignore network issues
     }
@@ -795,35 +833,27 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
 
     setRegisterLoading(true);
     try {
-      const res = await fetch('/api/applicants', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          nombreCompleto: nombreCompleto.trim(),
-          telefono: cleanedTel,
-          modalidad: quickModalidad,
-          especialidades: selectedSpecialtyNames,
-        }),
+      const result = await createCloudApplicant({
+        campusId: campus.id,
+        nombreCompleto: nombreCompleto.trim(),
+        telefono: cleanedTel,
+        modalidad: quickModalidad,
+        especialidades: selectedSpecialtyNames,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setRegisterError(data.error || 'No se pudo completar el registro.');
-        return;
-      }
 
-      setActiveApplicant(data.applicant);
-      setApplicantToken(data.accessToken);
+      setActiveApplicant(result.applicant);
+      setApplicantToken(result.accessToken);
       try {
         sessionStorage.setItem(
           SESSION_APPLICANT_KEY,
-          JSON.stringify({ folio: data.applicant.folio, contact: data.applicant.telefono })
+          JSON.stringify({ folio: result.applicant.folio, contact: result.applicant.telefono })
         );
       } catch {
         // Ignore
       }
 
       if (staffToken) {
-        loadStaffApplicants(staffToken);
+        void loadStaffApplicants(staffToken);
       }
     } catch {
       setRegisterError('Error de conexión al guardar el registro.');
@@ -881,40 +911,19 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     setEnrollLoading(true);
     try {
       if (activeApplicant) {
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (staffToken) {
-          headers.Authorization = `Bearer ${staffToken}`;
-        } else if (applicantToken) {
-          headers['x-applicant-token'] = applicantToken;
-        }
-        const res = await fetch(`/api/applicants/${activeApplicant.id}/enrollment`, {
-          method: 'PATCH',
-          headers,
-          body: JSON.stringify(payload),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setEnrollError(data.error || 'No se pudo completar la inscripción.');
-          return;
-        }
-        setActiveApplicant(data.applicant);
+        const updated = await updateCloudApplicantEnrollment(activeApplicant.id, payload);
+        setActiveApplicant(updated);
       } else {
-        const res = await fetch('/api/applicants', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+        const result = await createCloudApplicant({
+          campusId: campus.id,
+          ...payload,
         });
-        const data = await res.json();
-        if (!res.ok) {
-          setEnrollError(data.error || 'No se pudo completar la inscripción.');
-          return;
-        }
-        setActiveApplicant(data.applicant);
-        setApplicantToken(data.accessToken);
+        setActiveApplicant(result.applicant);
+        setApplicantToken(result.accessToken);
         try {
           sessionStorage.setItem(
             SESSION_APPLICANT_KEY,
-            JSON.stringify({ folio: data.applicant.folio, contact: data.applicant.telefono })
+            JSON.stringify({ folio: result.applicant.folio, contact: result.applicant.telefono })
           );
         } catch {
           // Ignore
@@ -922,7 +931,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
       }
 
       if (staffToken) {
-        loadStaffApplicants(staffToken);
+        void loadStaffApplicants(staffToken);
       }
       setShowEnrollmentModal(false);
       if (activeTab === 'registro') {
@@ -939,31 +948,26 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     e.preventDefault();
     setLookupError('');
     if (!lookupFolio.trim() || !lookupContact.trim()) {
-      setLookupError('Ingresa tu Folio y tu Teléfono de contacto (o CURP).');
+      setLookupError('Ingresa tu Folio y tu Teléfono de contacto (10 dígitos).');
       return;
     }
 
     setLookupLoading(true);
     try {
-      const res = await fetch('/api/applicants/lookup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          folio: lookupFolio.trim().toUpperCase(),
-          contact: lookupContact.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setLookupError(data.error || 'Expediente no encontrado.');
+      const result = await lookupCloudApplicant(
+        lookupFolio.trim().toUpperCase(),
+        lookupContact.trim()
+      );
+      if (!result) {
+        setLookupError('Expediente no encontrado. Verifica tu Folio exacto y tu teléfono a 10 dígitos.');
         return;
       }
-      setActiveApplicant(data.applicant);
-      setApplicantToken(data.accessToken);
+      setActiveApplicant(result.applicant);
+      setApplicantToken(result.accessToken);
       try {
         sessionStorage.setItem(
           SESSION_APPLICANT_KEY,
-          JSON.stringify({ folio: data.applicant.folio, contact: data.applicant.telefono })
+          JSON.stringify({ folio: result.applicant.folio, contact: result.applicant.telefono })
         );
       } catch {
         // Ignore
@@ -994,39 +998,17 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
 
     setUploadingKey(docKey);
     try {
-      const base64Data = await fileToBase64(file);
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-      };
-      if (staffToken) {
-        headers.Authorization = `Bearer ${staffToken}`;
-      } else if (applicantToken) {
-        headers['x-applicant-token'] = applicantToken;
-      }
-
-      const res = await fetch(`/api/applicants/${activeApplicant.id}/documents/${docKey}`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          fileName: file.name,
-          mimeType: file.type,
-          base64Data,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setUploadError(data.error || 'Error al subir el documento.');
-        return;
-      }
-
-      setActiveApplicant(data.applicant);
+      const updated = await uploadCloudApplicantDocument(activeApplicant.id, docKey, file);
+      setActiveApplicant(updated);
       if (staffToken) {
         setStaffApplicants((prev) =>
-          prev.map((a) => (a.id === data.applicant.id ? data.applicant : a))
+          prev.map((a) => (a.id === updated.id ? updated : a))
         );
       }
-    } catch {
-      setUploadError('No se pudo cargar el documento. Intenta de nuevo.');
+    } catch (err) {
+      setUploadError(
+        err instanceof Error ? err.message : 'No se pudo cargar el documento. Intenta de nuevo.'
+      );
     } finally {
       setUploadingKey(null);
     }
@@ -1036,24 +1018,12 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     if (!activeApplicant) return;
     setUploadError('');
     try {
-      const headers: Record<string, string> = {};
+      const updated = await removeCloudApplicantDocument(activeApplicant.id, docKey);
+      setActiveApplicant(updated);
       if (staffToken) {
-        headers.Authorization = `Bearer ${staffToken}`;
-      } else if (applicantToken) {
-        headers['x-applicant-token'] = applicantToken;
-      }
-      const res = await fetch(`/api/applicants/${activeApplicant.id}/documents/${docKey}`, {
-        method: 'DELETE',
-        headers,
-      });
-      const data = await res.json();
-      if (res.ok && data.applicant) {
-        setActiveApplicant(data.applicant);
-        if (staffToken) {
-          setStaffApplicants((prev) =>
-            prev.map((a) => (a.id === data.applicant.id ? data.applicant : a))
-          );
-        }
+        setStaffApplicants((prev) =>
+          prev.map((a) => (a.id === updated.id ? updated : a))
+        );
       }
     } catch {
       setUploadError('No se pudo eliminar el archivo.');
@@ -1091,55 +1061,99 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
   const handleStaffAuthSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setStaffAuthError('');
-    const cleanUser = staffUsernameInput.trim();
-    const cleanPass = staffPasscodeInput.trim();
+    setStaffAuthInfo('');
+    const cleanEmail = staffUsernameInput.trim();
+    const cleanPass = staffPasscodeInput;
 
-    if (!cleanUser) {
-      setStaffAuthError('Ingresa tu nombre de usuario.');
-      return;
-    }
-    if (!staffConfigured && cleanUser.length < 3) {
-      setStaffAuthError('El nombre de usuario debe tener al menos 3 caracteres.');
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setStaffAuthError(
+        'Ingresa tu correo electrónico registrado (ejemplo: ccajrbking@gmail.com) o usa el botón "Entrar con Google".'
+      );
       return;
     }
     if (!cleanPass) {
       setStaffAuthError('Ingresa tu contraseña de acceso.');
       return;
     }
-    if (!staffConfigured && cleanPass.length < 6) {
-      setStaffAuthError('La contraseña debe tener al menos 6 caracteres.');
-      return;
-    }
 
     setStaffAuthLoading(true);
     try {
-      const endpoint = staffConfigured ? '/api/staff/login' : '/api/staff/setup';
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: cleanUser, passcode: cleanPass }),
-      });
-      const ct = res.headers.get('content-type') || '';
-      if (!ct.includes('application/json')) {
+      const cred = await signInWithEmailAndPassword(auth, cleanEmail, cleanPass);
+      const user = cred.user;
+      if (!user.emailVerified) {
         setStaffAuthError(
-          'Este dominio está corriendo en alojamiento estático (Hostinger) sin servidor Control Escolar activo.'
+          'Tu correo aún no está verificado. Revisa tu bandeja de entrada o inicia sesión con Google.'
         );
         return;
       }
-      const data = await res.json();
-      if (!res.ok) {
-        setStaffAuthError(data.error || 'No se pudo iniciar sesión.');
+      const isAdm = await checkUserIsAdmin(user);
+      const prof = await fetchUserProfile(user.uid);
+      if (!isAdm && (!prof || !prof.active || prof.role === 'pendiente')) {
+        setStaffAuthError(
+          'Tu cuenta está pendiente de activación por Dirección. Solicita acceso en /campanas.'
+        );
         return;
       }
-      setStaffToken(data.token);
-      setStaffUsername(data.username || cleanUser);
-      setStaffConfigured(true);
+      setStaffRole(isAdm ? 'admin' : prof?.role || 'asesor');
+      setStaffEmail(user.email || cleanEmail);
+      setStaffUsername(prof?.username || user.displayName || user.email || cleanEmail);
+      setStaffToken(user.uid);
       setStaffPasscodeInput('');
       setStaffUsernameInput('');
-      await loadStaffApplicants(data.token);
+      await loadStaffApplicants(user.uid);
       setActiveTab('admin');
-    } catch {
-      setStaffAuthError('Error de conexión con Control Escolar.');
+    } catch (err) {
+      setStaffAuthError(mapFirebaseAuthError(err).message);
+    } finally {
+      setStaffAuthLoading(false);
+    }
+  };
+
+  const handleStaffGoogleLogin = async () => {
+    setStaffAuthError('');
+    setStaffAuthInfo('');
+    setStaffAuthLoading(true);
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      const user = cred.user;
+      const isAdm = await checkUserIsAdmin(user);
+      await createOrEnsureUserProfile(user, { isAdminUser: isAdm });
+      const prof = await fetchUserProfile(user.uid);
+      if (!isAdm && (!prof || !prof.active || prof.role === 'pendiente')) {
+        setStaffAuthError(
+          'Tu cuenta de Google se registró como pendiente. Pide a Dirección que te active en /campanas → Usuarios y Recuperación.'
+        );
+        return;
+      }
+      setStaffRole(isAdm ? 'admin' : prof?.role || 'asesor');
+      setStaffEmail(user.email || '');
+      setStaffUsername(prof?.username || user.displayName || user.email || 'Admin');
+      setStaffToken(user.uid);
+      await loadStaffApplicants(user.uid);
+      setActiveTab('admin');
+    } catch (err) {
+      setStaffAuthError(mapFirebaseAuthError(err).message);
+    } finally {
+      setStaffAuthLoading(false);
+    }
+  };
+
+  const handleStaffPasswordReset = async () => {
+    setStaffAuthError('');
+    setStaffAuthInfo('');
+    const targetEmail = staffUsernameInput.trim();
+    if (!targetEmail || !targetEmail.includes('@')) {
+      setStaffAuthError('Escribe primero tu correo electrónico en el campo de arriba para enviarte el enlace de recuperación.');
+      return;
+    }
+    setStaffAuthLoading(true);
+    try {
+      await triggerPasswordResetEmail(targetEmail);
+      setStaffAuthInfo(
+        `Enviamos un enlace de recuperación a ${targetEmail}. Revisa tu correo (y carpeta de spam).`
+      );
+    } catch (err) {
+      setStaffAuthError(mapFirebaseAuthError(err).message);
     } finally {
       setStaffAuthLoading(false);
     }
@@ -1149,27 +1163,16 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     if (!activeApplicant || !staffToken) return;
     setSavingReviewKey(docKey);
     try {
-      const res = await fetch(
-        `/api/staff/applicants/${activeApplicant.id}/documents/${docKey}`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${staffToken}`,
-          },
-          body: JSON.stringify({
-            status,
-            reviewerNote: noteDrafts[docKey] || '',
-          }),
-        }
+      const updated = await updateCloudDocumentReview(
+        activeApplicant.id,
+        docKey,
+        status,
+        noteDrafts[docKey] || ''
       );
-      const data = await res.json();
-      if (res.ok && data.applicant) {
-        setActiveApplicant(data.applicant);
-        setStaffApplicants((prev) =>
-          prev.map((a) => (a.id === data.applicant.id ? data.applicant : a))
-        );
-      }
+      setActiveApplicant(updated);
+      setStaffApplicants((prev) =>
+        prev.map((a) => (a.id === updated.id ? updated : a))
+      );
     } finally {
       setSavingReviewKey(null);
     }
@@ -1202,25 +1205,15 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
 
     setSavingPricing(true);
     try {
-      const res = await fetch('/api/staff/pricing', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${staffToken}`,
-        },
-        body: JSON.stringify({ concepts: payloadConcepts }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setPricingError(data.error || 'No se pudieron guardar los precios.');
-        return;
-      }
-      if (Array.isArray(data.concepts)) {
-        onPricingUpdated?.(data.concepts);
-      }
-      setPricingMessage('Precios actualizados. Ya se reflejan en el botón "Pagar en línea".');
-    } catch {
-      setPricingError('Error de conexión al guardar los precios.');
+      await saveCloudPricing(payloadConcepts);
+      onPricingUpdated?.(payloadConcepts);
+      setPricingMessage('Precios actualizados en la nube. Ya se reflejan en "Pagar en línea" en cobaraenlinea.com.');
+    } catch (err) {
+      setPricingError(
+        err instanceof Error && err.message.includes('permission')
+          ? 'Solo cuentas con rol Administrador pueden modificar precios.'
+          : 'Error al guardar los precios en Firebase.'
+      );
     } finally {
       setSavingPricing(false);
     }
@@ -1255,29 +1248,12 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
       const ramosPayload = parseDraft(paRamosDraft, 'Ramos Arizpe');
 
       setSavingPaPricing(true);
-      const res = await fetch('/api/staff/prepa-abierta-pricing', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${staffToken}`,
-        },
-        body: JSON.stringify({
-          saltillo: saltilloPayload,
-          'ramos-arizpe': ramosPayload,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setPaPricingError(data.error || 'No se pudieron guardar los costos de Preparatoria Abierta.');
-        return;
-      }
-      if (data?.overrides && onCampusOverridesUpdated) {
-        onCampusOverridesUpdated(data.overrides as CampusOverridesMap);
-      }
-      setPaPricingMessage('Costos de Preparatoria Abierta actualizados para Saltillo y Ramos Arizpe.');
+      const overrides = await saveCloudPrepaAbiertaPricing(saltilloPayload, ramosPayload);
+      onCampusOverridesUpdated?.(overrides);
+      setPaPricingMessage('Costos de Preparatoria Abierta actualizados en Firebase para Saltillo y Ramos Arizpe.');
     } catch (err) {
       setPaPricingError(
-        err instanceof Error ? err.message : 'Error de conexión al guardar los costos.'
+        err instanceof Error ? err.message : 'Error al guardar los costos.'
       );
     } finally {
       setSavingPaPricing(false);
@@ -1332,27 +1308,13 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
 
     setSavingAdvisors(true);
     try {
-      const res = await fetch('/api/staff/advisors', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${staffToken}`,
-        },
-        body: JSON.stringify({ advisors: payload }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setAdvisorsError(data.error || 'No se pudieron guardar los asesores.');
-        return;
-      }
-      if (Array.isArray(data.advisors)) {
-        onAdvisorsUpdated?.(data.advisors);
-      }
+      const normalized = await saveCloudAdvisors(payload);
+      onAdvisorsUpdated?.(normalized);
       setAdvisorsMessage(
-        'Asesores y teléfonos actualizados. Ya se reflejan en el botón flotante, barra superior y pie de página.'
+        'Asesores y teléfonos actualizados en Firebase. Ya se reflejan en el botón flotante, barra superior y pie de página.'
       );
     } catch {
-      setAdvisorsError('Error de conexión al guardar los teléfonos de asesores.');
+      setAdvisorsError('Error al guardar los teléfonos de asesores en Firebase.');
     } finally {
       setSavingAdvisors(false);
     }
@@ -1366,20 +1328,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     if (file.size > 10 * 1024 * 1024) {
       throw new Error('La imagen supera el máximo permitido de 10 MB.');
     }
-    const base64Data = await fileToBase64(file);
-    const res = await fetch('/api/staff/campus-media', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${staffToken}`,
-      },
-      body: JSON.stringify({ fileName: file.name, base64Data }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data?.url) {
-      throw new Error(data?.error || 'No se pudo subir la imagen.');
-    }
-    return data.url as string;
+    return uploadCampusMediaToCloud(file);
   };
 
   const handleUploadLogo = async (file: File | null) => {
@@ -1493,34 +1442,20 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
 
     setSavingCampusConfig(true);
     try {
-      const res = await fetch(`/api/staff/campus-overrides/${editCampusId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${staffToken}`,
-        },
-        body: JSON.stringify({
-          logo: logoDraft,
-          registrations: cleanRegs,
-          rvoeNote: rvoeNoteDraft.trim(),
-          address: addressDraft.trim(),
-          topNotice: topNoticeDraft.trim(),
-          communitySlides: slidesDraft,
-        }),
+      const overrides = await saveCloudCampusOverride(editCampusId, {
+        logo: logoDraft,
+        registrations: cleanRegs,
+        rvoeNote: rvoeNoteDraft.trim(),
+        address: addressDraft.trim(),
+        topNotice: topNoticeDraft.trim(),
+        communitySlides: slidesDraft,
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setCampusConfigError(data.error || 'No se pudo guardar la configuración del plantel.');
-        return;
-      }
-      if (data.overrides) {
-        onCampusOverridesUpdated?.(data.overrides);
-      }
+      onCampusOverridesUpdated?.(overrides);
       setCampusConfigMessage(
-        `Configuración actualizada para ${CAMPUSES[editCampusId].name}. Los cambios ya están visibles en el sitio.`
+        `Configuración actualizada en Firebase para ${CAMPUSES[editCampusId].name}. Los cambios ya están visibles en el sitio.`
       );
     } catch {
-      setCampusConfigError('Error de conexión al guardar la configuración del plantel.');
+      setCampusConfigError('Error al guardar la configuración del plantel en Firebase.');
     } finally {
       setSavingCampusConfig(false);
     }
@@ -1532,30 +1467,16 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     setClassesUrlsMessage('');
     setSavingClassesUrls(true);
     try {
-      const res = await fetch('/api/staff/classes-urls', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${staffToken}`,
-        },
-        body: JSON.stringify({
-          saltillo: saltilloClassesUrlDraft.trim(),
-          'ramos-arizpe': ramosClassesUrlDraft.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setClassesUrlsError(data.error || 'No se pudieron guardar las direcciones web.');
-        return;
-      }
-      if (data.overrides) {
-        onCampusOverridesUpdated?.(data.overrides);
-      }
+      const overrides = await saveCloudClassesUrls(
+        saltilloClassesUrlDraft.trim(),
+        ramosClassesUrlDraft.trim()
+      );
+      onCampusOverridesUpdated?.(overrides);
       setClassesUrlsMessage(
-        'Direcciones de acceso a clases guardadas para Saltillo y Ramos Arizpe. Ya están activas en el encabezado de ambos sitios.'
+        'Direcciones de acceso a clases guardadas en Firebase para Saltillo y Ramos Arizpe.'
       );
     } catch {
-      setClassesUrlsError('Error de conexión al guardar las direcciones web.');
+      setClassesUrlsError('Error al guardar las direcciones web en Firebase.');
     } finally {
       setSavingClassesUrls(false);
     }
@@ -1563,55 +1484,49 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
 
   const handleUpdateCredentials = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!staffToken) return;
+    if (!staffToken || !auth.currentUser) return;
     setCredsError('');
     setCredsMessage('');
 
-    if (!credCurrentPass.trim()) {
-      setCredsError('Ingresa tu contraseña actual para autorizar el cambio.');
-      return;
-    }
-    if (credNewUsername.trim() && credNewUsername.trim().length < 3) {
-      setCredsError('El nuevo usuario debe tener al menos 3 caracteres.');
-      return;
-    }
+    const currentUser = auth.currentUser;
+    const cleanNewUser = credNewUsername.trim() ? sanitizeUsername(credNewUsername) : '';
+
     if (credNewPasscode.trim() && credNewPasscode.trim().length < 6) {
       setCredsError('La nueva contraseña debe tener al menos 6 caracteres.');
       return;
     }
-    if (!credNewUsername.trim() && !credNewPasscode.trim()) {
-      setCredsError('Ingresa un nuevo usuario, una nueva contraseña o ambos.');
+    if (credNewPasscode.trim() && !credCurrentPass.trim() && !staffIsGoogleUser) {
+      setCredsError('Ingresa tu contraseña actual para confirmar el cambio de contraseña.');
+      return;
+    }
+    if (!cleanNewUser && !credNewPasscode.trim()) {
+      setCredsError('Ingresa un nuevo usuario o una nueva contraseña.');
       return;
     }
 
     setSavingCreds(true);
     try {
-      const res = await fetch('/api/staff/credentials', {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${staffToken}`,
-        },
-        body: JSON.stringify({
-          currentPasscode: credCurrentPass.trim(),
-          newUsername: credNewUsername.trim(),
-          newPasscode: credNewPasscode.trim(),
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setCredsError(data.error || 'No se pudieron actualizar las credenciales.');
-        return;
+      if (credNewPasscode.trim() && currentUser.email && !staffIsGoogleUser) {
+        const credential = EmailAuthProvider.credential(currentUser.email, credCurrentPass.trim());
+        await reauthenticateWithCredential(currentUser, credential);
+        await updatePassword(currentUser, credNewPasscode.trim());
       }
-      if (data.username) {
-        setStaffUsername(data.username);
+      if (cleanNewUser) {
+        const prof = await fetchUserProfile(currentUser.uid);
+        if (prof) {
+          await updateDoc(doc(db, 'users', currentUser.uid), {
+            username: cleanNewUser,
+            updatedAt: serverTimestamp(),
+          });
+          setStaffUsername(cleanNewUser);
+        }
       }
       setCredCurrentPass('');
       setCredNewUsername('');
       setCredNewPasscode('');
-      setCredsMessage('Usuario y/o contraseña actualizados correctamente.');
-    } catch {
-      setCredsError('Error de conexión al actualizar las credenciales.');
+      setCredsMessage('Tus datos de acceso se actualizaron correctamente en Firebase.');
+    } catch (err) {
+      setCredsError(mapFirebaseAuthError(err).message);
     } finally {
       setSavingCreds(false);
     }
@@ -1963,48 +1878,70 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                 </div>
 
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                  {staffConfigured
-                    ? 'Ingresa tu usuario y contraseña de administrador para consultar aspirantes, imprimir expedientes, modificar precios, asesores, logo, imágenes del banner y RVOEs.'
-                    : 'Aún no hay una cuenta administradora registrada. Crea por única vez tu usuario y contraseña para activar el Panel de Control Escolar.'}
+                  Ingresa con <strong>Google</strong> (recomendado para Dirección) o con tu <strong>correo y contraseña</strong> registrados en el sistema para administrar aspirantes, precios, asesores, logo, banner y RVOEs desde cualquier dominio (incluido Hostinger).
                 </p>
 
-                <form onSubmit={handleStaffAuthSubmit} className="mt-5 space-y-3.5">
+                <div className="mt-5">
+                  <button
+                    type="button"
+                    disabled={staffAuthLoading}
+                    onClick={handleStaffGoogleLogin}
+                    className="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-sm font-semibold text-slate-800 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Globe className="w-4 h-4 text-sky-700" />
+                    <span>Entrar con Google (Dirección / Personal)</span>
+                  </button>
+                </div>
+
+                <div className="my-4 flex items-center gap-3">
+                  <div className="h-px flex-1 bg-slate-200" />
+                  <span className="text-[11px] font-medium text-slate-400">o con correo y contraseña</span>
+                  <div className="h-px flex-1 bg-slate-200" />
+                </div>
+
+                <form onSubmit={handleStaffAuthSubmit} className="space-y-3.5">
                   <div>
                     <label
                       htmlFor="admin-username"
                       className="block text-xs font-semibold text-slate-700 mb-1"
                     >
-                      {staffConfigured
-                        ? 'Usuario de Administrador'
-                        : 'Nuevo usuario de Administrador (mín. 3 caracteres)'}
+                      Correo electrónico registrado
                     </label>
                     <input
                       id="admin-username"
-                      type="text"
-                      autoComplete="username"
+                      type="email"
+                      autoComplete="email"
                       value={staffUsernameInput}
                       onChange={(e) => setStaffUsernameInput(e.target.value)}
-                      placeholder={staffConfigured ? 'Ej. admin' : 'Ej. direccion'}
+                      placeholder="Ej. ccajrbking@gmail.com"
                       className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-slate-600 focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="admin-passcode"
-                      className="block text-xs font-semibold text-slate-700 mb-1"
-                    >
-                      {staffConfigured
-                        ? 'Contraseña de Administrador'
-                        : 'Nueva contraseña (mín. 6 caracteres)'}
-                    </label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label
+                        htmlFor="admin-passcode"
+                        className="block text-xs font-semibold text-slate-700"
+                      >
+                        Contraseña
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleStaffPasswordReset}
+                        disabled={staffAuthLoading}
+                        className="text-[11px] font-semibold text-sky-800 hover:underline cursor-pointer"
+                      >
+                        ¿Olvidaste tu contraseña?
+                      </button>
+                    </div>
                     <input
                       id="admin-passcode"
                       type="password"
-                      autoComplete={staffConfigured ? 'current-password' : 'new-password'}
+                      autoComplete="current-password"
                       value={staffPasscodeInput}
                       onChange={(e) => setStaffPasscodeInput(e.target.value)}
-                      placeholder={staffConfigured ? 'Ingresa tu contraseña' : 'Mínimo 6 caracteres'}
+                      placeholder="Ingresa tu contraseña"
                       className="w-full rounded-lg border border-slate-300 px-3.5 py-2.5 text-sm focus:border-slate-600 focus:outline-none"
                     />
                   </div>
@@ -2012,6 +1949,12 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                   {staffAuthError && (
                     <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
                       {staffAuthError}
+                    </p>
+                  )}
+
+                  {staffAuthInfo && (
+                    <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                      {staffAuthInfo}
                     </p>
                   )}
 
@@ -2030,12 +1973,20 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     >
                       {staffAuthLoading
                         ? 'Validando...'
-                        : staffConfigured
-                        ? 'Entrar como Administrador'
-                        : 'Crear cuenta y entrar'}
+                        : 'Entrar como Administrador'}
                     </button>
                   </div>
                 </form>
+
+                <p className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 text-center">
+                  ¿Necesitas dar de alta asesores o recuperar acceso por WhatsApp/SMS? Usa{' '}
+                  <a
+                    href="/campanas/"
+                    className="font-semibold text-sky-800 hover:underline"
+                  >
+                    Gestión de Usuarios en /campanas/
+                  </a>
+                </p>
               </div>
             ) : (
               <div className="space-y-5">
@@ -2047,11 +1998,11 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                     </div>
                     <div>
                       <p className="text-xs sm:text-sm font-bold text-white">
-                        Sesión de Administrador Activa · Control Escolar
-                        {staffUsername ? ` (${staffUsername})` : ''}
+                        Sesión Activa · Control Escolar ({staffRole === 'admin' ? 'Dirección' : staffRole === 'secretaria' ? 'Secretaría' : 'Asesor'})
+                        {staffUsername ? ` · ${staffUsername}` : ''}
                       </p>
                       <p className={`text-[11px] sm:text-xs ${theme.conversionSubText}`}>
-                        Administra aspirantes, impresión de expedientes, precios, asesores, logo, banner y RVOEs.
+                        {staffEmail || 'Conectado a Firebase'} · Sincronizado en vivo con cobaraenlinea.com
                       </p>
                     </div>
                   </div>
@@ -3111,84 +3062,98 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                       </div>
                     </div>
 
-                    {staffEnvConfigured ? (
-                      <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-4">
-                        El acceso administrativo está configurado mediante variables de entorno del servidor. Modifícalas en la configuración del proyecto si deseas cambiar el usuario o contraseña.
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-3">
+                      <span>
+                        Tu cuenta está unificada con <strong>Campañas</strong> ({staffEmail || staffUsername}).
+                      </span>
+                      <a
+                        href="/campanas/"
+                        className="font-semibold text-sky-800 hover:underline whitespace-nowrap"
+                      >
+                        Alta / recuperación de usuarios →
+                      </a>
+                    </div>
+
+                    {staffIsGoogleUser ? (
+                      <p className="text-xs text-slate-600 bg-sky-50 border border-sky-200 rounded-xl p-4">
+                        Iniciaste sesión con <strong>Google</strong> ({staffEmail}). La contraseña se administra directamente desde tu cuenta de Google. Puedes cambiar tu alias de usuario abajo si lo deseas.
                       </p>
-                    ) : (
-                      <>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                          <div className="sm:col-span-2">
-                            <label
-                              htmlFor="cred-current-pass"
-                              className="block text-xs font-semibold text-slate-700 mb-1"
-                            >
-                              Contraseña actual (obligatoria para confirmar)
-                            </label>
-                            <input
-                              id="cred-current-pass"
-                              type="password"
-                              value={credCurrentPass}
-                              onChange={(e) => setCredCurrentPass(e.target.value)}
-                              placeholder="Ingresa tu contraseña actual"
-                              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-slate-600 focus:outline-none"
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="cred-new-user"
-                              className="block text-xs font-semibold text-slate-700 mb-1"
-                            >
-                              Nuevo usuario (opcional, mín. 3 caracteres)
-                            </label>
-                            <input
-                              id="cred-new-user"
-                              type="text"
-                              value={credNewUsername}
-                              onChange={(e) => setCredNewUsername(e.target.value)}
-                              placeholder={staffUsername || 'Ej. direccion'}
-                              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-slate-600 focus:outline-none"
-                            />
-                          </div>
-                          <div>
-                            <label
-                              htmlFor="cred-new-pass"
-                              className="block text-xs font-semibold text-slate-700 mb-1"
-                            >
-                              Nueva contraseña (opcional, mín. 6 caracteres)
-                            </label>
-                            <input
-                              id="cred-new-pass"
-                              type="password"
-                              value={credNewPasscode}
-                              onChange={(e) => setCredNewPasscode(e.target.value)}
-                              placeholder="Mínimo 6 caracteres"
-                              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-slate-600 focus:outline-none"
-                            />
-                          </div>
+                    ) : null}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      {!staffIsGoogleUser && (
+                        <div className="sm:col-span-2">
+                          <label
+                            htmlFor="cred-current-pass"
+                            className="block text-xs font-semibold text-slate-700 mb-1"
+                          >
+                            Contraseña actual (necesaria para cambiar contraseña)
+                          </label>
+                          <input
+                            id="cred-current-pass"
+                            type="password"
+                            value={credCurrentPass}
+                            onChange={(e) => setCredCurrentPass(e.target.value)}
+                            placeholder="Ingresa tu contraseña actual"
+                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-slate-600 focus:outline-none"
+                          />
                         </div>
-
-                        {credsError && (
-                          <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                            {credsError}
-                          </p>
-                        )}
-                        {credsMessage && (
-                          <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
-                            {credsMessage}
-                          </p>
-                        )}
-
-                        <button
-                          type="submit"
-                          disabled={savingCreds}
-                          className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 ${theme.primaryText} text-xs font-bold transition-colors cursor-pointer disabled:opacity-50`}
+                      )}
+                      <div>
+                        <label
+                          htmlFor="cred-new-user"
+                          className="block text-xs font-semibold text-slate-700 mb-1"
                         >
-                          <Save className="w-3.5 h-3.5" />
-                          <span>{savingCreds ? 'Actualizando...' : 'Actualizar credenciales'}</span>
-                        </button>
-                      </>
+                          Nuevo alias de usuario (opcional)
+                        </label>
+                        <input
+                          id="cred-new-user"
+                          type="text"
+                          value={credNewUsername}
+                          onChange={(e) => setCredNewUsername(e.target.value)}
+                          placeholder={staffUsername || 'Ej. direccion'}
+                          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-slate-600 focus:outline-none"
+                        />
+                      </div>
+                      {!staffIsGoogleUser && (
+                        <div>
+                          <label
+                            htmlFor="cred-new-pass"
+                            className="block text-xs font-semibold text-slate-700 mb-1"
+                          >
+                            Nueva contraseña (opcional, mín. 6 caracteres)
+                          </label>
+                          <input
+                            id="cred-new-pass"
+                            type="password"
+                            value={credNewPasscode}
+                            onChange={(e) => setCredNewPasscode(e.target.value)}
+                            placeholder="Mínimo 6 caracteres"
+                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs sm:text-sm focus:border-slate-600 focus:outline-none"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {credsError && (
+                      <p className="text-xs font-medium text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                        {credsError}
+                      </p>
                     )}
+                    {credsMessage && (
+                      <p className="text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                        {credsMessage}
+                      </p>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={savingCreds}
+                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 ${theme.primaryText} text-xs font-bold transition-colors cursor-pointer disabled:opacity-50`}
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>{savingCreds ? 'Actualizando...' : 'Guardar cambios'}</span>
+                    </button>
                   </form>
                 )}
 

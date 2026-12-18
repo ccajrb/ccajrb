@@ -20,6 +20,11 @@ import {
   type CampusOverridesMap,
   type PaymentConcept,
 } from './campusConfig';
+import {
+  fetchPublicAdvisors,
+  fetchPublicCampusOverrides,
+  fetchPublicPricing,
+} from './utils/controlEscolarFirebase';
 
 export default function App() {
   const [campusId, setCampusId] = useState<CampusId>(() => resolveInitialCampus());
@@ -70,29 +75,22 @@ export default function App() {
   };
 
   useEffect(() => {
-    fetch('/api/pricing')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.concepts && Array.isArray(data.concepts) && data.concepts.length > 0) {
-          setPaymentConcepts(data.concepts);
-        }
+    fetchPublicPricing()
+      .then((concepts) => {
+        if (concepts && concepts.length > 0) setPaymentConcepts(concepts);
       })
       .catch(() => {});
 
-    fetch('/api/advisors')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.advisors && Array.isArray(data.advisors) && data.advisors.length > 0) {
-          setAdvisors(data.advisors);
-        }
+    fetchPublicAdvisors()
+      .then((list) => {
+        if (list && list.length > 0) setAdvisors(list);
       })
       .catch(() => {});
 
-    fetch('/api/campus-overrides')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data?.overrides && typeof data.overrides === 'object') {
-          setCampusOverrides(data.overrides);
+    fetchPublicCampusOverrides()
+      .then((overrides) => {
+        if (overrides && Object.keys(overrides).length > 0) {
+          setCampusOverrides(overrides);
         }
       })
       .catch(() => {});

@@ -8,9 +8,10 @@
     "start": "node server.ts",
     "build": "vite build",
     "build:campanas": "vite build --config vite.campanas.config.ts",
+    "build:admin": "vite build --config vite.admin.config.ts",
     "build:rvoe": "vite build --config vite.rvoe.config.ts",
     "preview": "vite preview",
-    "clean": "rm -rf dist dist-campanas dist-rvoe server.js",
+    "clean": "rm -rf dist dist-campanas dist-admin dist-rvoe server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
