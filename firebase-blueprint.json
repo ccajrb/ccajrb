@@ -239,6 +239,10 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "folio": {
+          "type": "string",
+          "maxLength": 40
+        },
         "plantel": {
           "type": "string",
           "enum": ["saltillo", "ramos-arizpe"]
@@ -332,6 +336,7 @@
       },
       "required": [
         "id",
+        "folio",
         "plantel",
         "secundariaNombre",
         "secundariaColonia",

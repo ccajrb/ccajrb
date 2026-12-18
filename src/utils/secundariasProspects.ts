@@ -19,6 +19,7 @@ export type SecondaryRecipientTarget = 'tutor' | 'aspirante';
 
 export interface SecondaryProspect {
   id: string;
+  folio: string;
   plantel: CampusId;
   secundariaNombre: string;
   secundariaColonia: string;
@@ -41,6 +42,7 @@ export interface SecondaryProspect {
 }
 
 export interface SecondaryProspectDraft {
+  folio?: string;
   plantel: CampusId;
   secundariaNombre: string;
   secundariaColonia: string;
@@ -141,14 +143,15 @@ export const SECONDARY_TEMPLATES: Array<{
 
 export const GEMINI_SCAN_PROMPT = `Convierte las fotos de estas fichas de prospección escolar escritas a mano en una tabla CSV exacta (separada por comas o lista para Excel).
 
-Usa EXACTAMENTE estas 11 columnas en el encabezado, en este orden:
-Secundaria,Colonia Secundaria,Nombre Aspirante,Telefono Aspirante,Calle,Numero Casa,Colonia Domicilio,Nombre Padre o Tutor,Telefono Padre o Tutor,Asesor,Notas
+Usa EXACTAMENTE estas 12 columnas en el encabezado, en este orden:
+Folio,Secundaria,Colonia Secundaria,Nombre Aspirante,Telefono Aspirante,Calle,Numero Casa,Colonia Domicilio,Nombre Padre o Tutor,Telefono Padre o Tutor,Asesor,Notas
 
 Reglas estrictas:
-1. Los teléfonos deben ir a 10 dígitos sin espacios ni guiones (ejemplo: 8441234567). Si un número está ilegible o le faltan dígitos, escribe "?" en los dígitos dudosos y anota "REVISAR TELEFONO" en la columna Notas.
-2. Si algún dato está en blanco en la ficha, deja la celda vacía.
-3. Respeta la ortografía de nombres, apellidos, colonias y escuelas.
-4. Devuélveme únicamente la tabla limpia lista para copiar a Excel o descargar en CSV.`;
+1. Si la ficha tiene folio impreso arriba (ejemplo CBDS-2027-0001 o COBARA-2027-0001), escríbelo exacto en la columna Folio; si no tiene, déjala vacía.
+2. Los teléfonos deben ir a 10 dígitos sin espacios ni guiones (ejemplo: 8441234567). Si un número está ilegible o le faltan dígitos, escribe "?" en los dígitos dudosos y anota "REVISAR TELEFONO" en la columna Notas.
+3. Si algún dato está en blanco en la ficha, deja la celda vacía.
+4. Respeta la ortografía de nombres, apellidos, colonias y escuelas.
+5. Devuélveme únicamente la tabla limpia lista para copiar a Excel o descargar en CSV.`;
 
 export function getDefaultSecondarySettings(): SecondaryCampaignSettings {
   return {
@@ -218,6 +221,7 @@ export function buildSecondaryProspect(
 
   return {
     id: existingId || `sec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    folio: (draft.folio || '').trim().toUpperCase().slice(0, 40),
     plantel: draft.plantel,
     secundariaNombre: draft.secundariaNombre.trim(),
     secundariaColonia: draft.secundariaColonia.trim(),
@@ -294,6 +298,10 @@ export async function parseSecundariasSpreadsheet(
     }
     return -1;
   };
+
+  const folioIdx = findCol([
+    (h) => h === 'folio' || h.includes('no folio') || h.includes('numero folio'),
+  ]);
 
   const secIdx = findCol([
     (h) => h === 'secundaria' || h === 'nombre de la secundaria' || h === 'secundaria de procedencia',
@@ -394,6 +402,7 @@ export async function parseSecundariasSpreadsheet(
     }
 
     drafts.push({
+      folio: get(folioIdx),
       plantel: parseCampusFromCell(get(plantelIdx), defaultCampus),
       secundariaNombre,
       secundariaColonia: get(secColIdx),
@@ -414,6 +423,7 @@ export async function parseSecundariasSpreadsheet(
 
 export function downloadSecundariasTemplateXlsx(campusLabel: string): void {
   const headers = [
+    'Folio',
     'Secundaria',
     'Colonia Secundaria',
     'Nombre Aspirante',
@@ -429,6 +439,7 @@ export function downloadSecundariasTemplateXlsx(campusLabel: string): void {
   ];
 
   const sampleRow = [
+    campusLabel.toLowerCase().includes('ramos') ? 'COBARA-2027-0001' : 'CBDS-2027-0001',
     'Secundaria Técnica No. 4 (Ejemplo)',
     'Zona Centro',
     'Sofía Martínez López',
@@ -445,6 +456,7 @@ export function downloadSecundariasTemplateXlsx(campusLabel: string): void {
 
   const ws = XLSX.utils.aoa_to_sheet([headers, sampleRow]);
   ws['!cols'] = [
+    { wch: 18 },
     { wch: 28 },
     { wch: 20 },
     { wch: 26 },
@@ -469,6 +481,7 @@ export function exportSecundariasXlsx(
   campusLabel: string
 ): void {
   const headers = [
+    'Folio',
     'Plantel',
     'Secundaria',
     'Colonia Secundaria',
@@ -487,6 +500,7 @@ export function exportSecundariasXlsx(
   ];
 
   const rows = prospects.map((p) => [
+    p.folio || '',
     p.plantel === 'ramos-arizpe' ? 'Ramos Arizpe' : 'Saltillo',
     p.secundariaNombre,
     p.secundariaColonia,
@@ -528,6 +542,7 @@ export function matchesSecondarySearch(
 
   const haystack = normalizeSearchText(
     [
+      p.folio,
       p.secundariaNombre,
       p.secundariaColonia,
       p.aspiranteNombre,

@@ -556,6 +556,7 @@ function serializeProspectPayload(
 ) {
   const base = {
     id: p.id.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128),
+    folio: (p.folio || '').slice(0, 40),
     plantel: p.plantel,
     secundariaNombre: p.secundariaNombre.slice(0, 160),
     secundariaColonia: p.secundariaColonia.slice(0, 120),
@@ -605,6 +606,7 @@ export async function fetchCloudSecondaryProspects(
       const plantel: CampusId = d.plantel === 'ramos-arizpe' ? 'ramos-arizpe' : 'saltillo';
       result[plantel].push({
         id: String(d.id || docSnap.id),
+        folio: String(d.folio || ''),
         plantel,
         secundariaNombre: String(d.secundariaNombre || ''),
         secundariaColonia: String(d.secundariaColonia || ''),
@@ -683,6 +685,7 @@ export async function updateCloudSecondaryProspect(
   const path = `secondaryProspects/${safeId}`;
   try {
     await updateDoc(doc(db, 'secondaryProspects', safeId), {
+      folio: (prospect.folio || '').slice(0, 40),
       plantel: prospect.plantel,
       secundariaNombre: prospect.secundariaNombre.slice(0, 160),
       secundariaColonia: prospect.secundariaColonia.slice(0, 120),

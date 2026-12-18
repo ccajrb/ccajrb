@@ -159,7 +159,7 @@ service cloud.firestore {
 
     function isValidSecondaryProspect(data, docId) {
       return data.keys().hasAll([
-          'id', 'plantel', 'secundariaNombre', 'secundariaColonia',
+          'id', 'folio', 'plantel', 'secundariaNombre', 'secundariaColonia',
           'aspiranteNombre', 'aspiranteTelefonoRaw', 'aspiranteTelefonoDisplay',
           'domicilioCalle', 'domicilioNumero', 'domicilioColonia',
           'tutorNombre', 'tutorTelefonoRaw', 'tutorTelefonoDisplay',
@@ -167,7 +167,7 @@ service cloud.firestore {
           'fechaUltimoEnvio', 'createdByUid', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id', 'plantel', 'secundariaNombre', 'secundariaColonia',
+          'id', 'folio', 'plantel', 'secundariaNombre', 'secundariaColonia',
           'aspiranteNombre', 'aspiranteTelefonoRaw', 'aspiranteTelefonoDisplay',
           'domicilioCalle', 'domicilioNumero', 'domicilioColonia',
           'tutorNombre', 'tutorTelefonoRaw', 'tutorTelefonoDisplay',
@@ -176,6 +176,7 @@ service cloud.firestore {
         ]) &&
         isValidId(data.id) &&
         data.id == docId &&
+        data.folio is string && data.folio.size() <= 40 &&
         data.plantel in ['saltillo', 'ramos-arizpe'] &&
         data.secundariaNombre is string && data.secundariaNombre.size() <= 160 &&
         data.secundariaColonia is string && data.secundariaColonia.size() <= 120 &&
@@ -314,7 +315,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time && (
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
-            'plantel', 'secundariaNombre', 'secundariaColonia',
+            'folio', 'plantel', 'secundariaNombre', 'secundariaColonia',
             'aspiranteNombre', 'aspiranteTelefonoRaw', 'aspiranteTelefonoDisplay',
             'domicilioCalle', 'domicilioNumero', 'domicilioColonia',
             'tutorNombre', 'tutorTelefonoRaw', 'tutorTelefonoDisplay',

@@ -14,6 +14,8 @@ import {
   MessageCircle,
   PauseCircle,
   Plus,
+  Printer,
+  QrCode,
   RotateCcw,
   School,
   Search,
@@ -31,6 +33,17 @@ import {
   normalizeMxPhone,
   normalizeSearchText,
 } from '../utils/campaignContacts';
+import {
+  buildSlipQrUrl,
+  CAMPUS_PRINT_HEADERS,
+  downloadFichasPdf,
+  formatConsecutiveFolio,
+  generateQrDataUrl,
+  getNextFolioNumber,
+  prospectToPrintSpec,
+  saveNextFolioNumber,
+  type PrintSlipSpec,
+} from '../utils/fichaPrintPdf';
 import {
   buildDedupeKey,
   buildSecondaryProspect,
@@ -62,6 +75,7 @@ interface SecundariasCampaignModuleProps {
 }
 
 const EMPTY_DRAFT = (campusId: CampusId): SecondaryProspectDraft => ({
+  folio: '',
   plantel: campusId,
   secundariaNombre: '',
   secundariaColonia: '',
@@ -85,11 +99,28 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
   onUpdateAllProspects,
   onUpdateSettings,
 }) => {
-  const [intakeTab, setIntakeTab] = useState<'excel' | 'manual' | 'escaner'>('excel');
+  const [intakeTab, setIntakeTab] = useState<'excel' | 'manual' | 'escaner' | 'imprimir'>('excel');
   const [draft, setDraft] = useState<SecondaryProspectDraft>(() => EMPTY_DRAFT(campus.id));
   const [keepSchoolAndAdvisor, setKeepSchoolAndAdvisor] = useState<boolean>(true);
   const [pastedCsvText, setPastedCsvText] = useState<string>('');
   const [promptCopied, setPromptCopied] = useState<boolean>(false);
+
+  // Print slips with consecutive folios & QR state
+  const [printPrefix, setPrintPrefix] = useState<string>(
+    () => CAMPUS_PRINT_HEADERS[campus.id].defaultPrefix
+  );
+  const [printStartNumber, setPrintStartNumber] = useState<number>(() =>
+    getNextFolioNumber(campus.id)
+  );
+  const [printCount, setPrintCount] = useState<number>(20);
+  const [printQrBaseUrl, setPrintQrBaseUrl] = useState<string>(
+    () => CAMPUS_PRINT_HEADERS[campus.id].defaultQrBaseUrl
+  );
+  const [printPrefillSecundaria, setPrintPrefillSecundaria] = useState<string>('');
+  const [printPrefillColonia, setPrintPrefillColonia] = useState<string>('');
+  const [printPrefillAsesor, setPrintPrefillAsesor] = useState<string>('');
+  const [printPreviewQrUrl, setPrintPreviewQrUrl] = useState<string>('');
+  const [generatingPdf, setGeneratingPdf] = useState<boolean>(false);
 
   const [importing, setImporting] = useState<boolean>(false);
   const [feedback, setFeedback] = useState<string>('');
@@ -118,16 +149,37 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
   const fileInputRef = useRef<HTMLInputElement>(null);
   const templateRef = useRef<HTMLTextAreaElement>(null);
   const queueRef = useRef<HTMLDivElement>(null);
+  const intakeRef = useRef<HTMLElement>(null);
 
-  // Keep manual draft campus synced when user switches Saltillo <-> Ramos Arizpe
+  // Keep manual draft & print config synced when user switches Saltillo <-> Ramos Arizpe
   useEffect(() => {
     setDraft((prev) => ({ ...prev, plantel: campus.id }));
+    setPrintPrefix(CAMPUS_PRINT_HEADERS[campus.id].defaultPrefix);
+    setPrintStartNumber(getNextFolioNumber(campus.id));
+    setPrintQrBaseUrl(CAMPUS_PRINT_HEADERS[campus.id].defaultQrBaseUrl);
     setSchoolFilter('todas');
     setColonyFilter('todas');
     setAdvisorFilter('todos');
     setSkippedIds([]);
     setVisibleLimit(80);
   }, [campus.id]);
+
+  // Live QR preview for the active campus print card
+  useEffect(() => {
+    let cancelled = false;
+    const sampleFolio = formatConsecutiveFolio(printPrefix.trim(), printStartNumber);
+    const qrUrl = buildSlipQrUrl(printQrBaseUrl, sampleFolio);
+    generateQrDataUrl(qrUrl)
+      .then((dataUrl) => {
+        if (!cancelled) setPrintPreviewQrUrl(dataUrl);
+      })
+      .catch(() => {
+        if (!cancelled) setPrintPreviewQrUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [printPrefix, printStartNumber, printQrBaseUrl, campus.id]);
 
   // Cooldown timer
   useEffect(() => {
@@ -499,6 +551,7 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
 
     const updated: SecondaryProspect = {
       ...editingProspect,
+      folio: (editingProspect.folio || '').trim().toUpperCase().slice(0, 40),
       aspiranteTelefonoRaw: aspPhone?.raw || '',
       aspiranteTelefonoDisplay: aspPhone?.display || editingProspect.aspiranteTelefonoDisplay.trim(),
       tutorTelefonoRaw: tutPhone?.raw || '',
@@ -514,6 +567,96 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
     setFeedback(`Ficha de "${updated.aspiranteNombre}" actualizada.`);
   };
 
+  const handleGeneratePrintSlips = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedback('');
+    setErrorMsg('');
+
+    const count = Math.max(1, Math.min(200, Math.floor(printCount || 1)));
+    const startNum = Math.max(1, Math.floor(printStartNumber || 1));
+    const cleanPrefix = printPrefix.trim().toUpperCase();
+
+    setGeneratingPdf(true);
+    try {
+      const specs: PrintSlipSpec[] = [];
+      for (let i = 0; i < count; i += 1) {
+        specs.push({
+          folio: formatConsecutiveFolio(cleanPrefix, startNum + i),
+          plantel: campus.id,
+          secundariaNombre: printPrefillSecundaria.trim(),
+          secundariaColonia: printPrefillColonia.trim(),
+          asesorNombre: printPrefillAsesor.trim(),
+          qrTargetUrl: printQrBaseUrl.trim() || CAMPUS_PRINT_HEADERS[campus.id].defaultQrBaseUrl,
+        });
+      }
+
+      const firstFolio = specs[0].folio;
+      const lastFolio = specs[specs.length - 1].folio;
+      const fileSlug = `${campus.id}_${firstFolio}_a_${lastFolio}`.replace(/[^a-zA-Z0-9_-]+/g, '_');
+
+      await downloadFichasPdf(specs, `Fichas_${fileSlug}.pdf`);
+
+      const nextStart = startNum + count;
+      saveNextFolioNumber(campus.id, nextStart);
+      setPrintStartNumber(nextStart);
+      setFeedback(
+        `PDF generado con ${count} fichas foliadas (${firstFolio} al ${lastFolio}) para ${campus.label}. El próximo folio quedó listo en #${nextStart}.`
+      );
+    } catch {
+      setErrorMsg('No se pudo generar el PDF de fichas con QR. Intenta nuevamente.');
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  const handlePrintSingleProspect = async (p: SecondaryProspect) => {
+    setErrorMsg('');
+    try {
+      const cfg = CAMPUS_PRINT_HEADERS[p.plantel];
+      const fallbackFolio = p.folio || formatConsecutiveFolio(cfg.defaultPrefix, printStartNumber);
+      const spec = prospectToPrintSpec(p, fallbackFolio, cfg.defaultQrBaseUrl);
+      const slug = (p.folio || p.aspiranteNombre || 'ficha').replace(/[^a-zA-Z0-9_-]+/g, '_');
+      await downloadFichasPdf([spec], `Ficha_${slug}.pdf`);
+    } catch {
+      setErrorMsg('No se pudo generar la ficha individual en PDF.');
+    }
+  };
+
+  const handlePrintFilteredProspects = async () => {
+    if (filteredProspects.length === 0) return;
+    setErrorMsg('');
+    setGeneratingPdf(true);
+    try {
+      const slice = filteredProspects.slice(0, 100);
+      const cfg = CAMPUS_PRINT_HEADERS[campus.id];
+      const specs = slice.map((p, idx) =>
+        prospectToPrintSpec(
+          p,
+          p.folio || formatConsecutiveFolio(cfg.defaultPrefix, idx + 1),
+          cfg.defaultQrBaseUrl
+        )
+      );
+      await downloadFichasPdf(specs, `Fichas_Capturadas_${campus.id}.pdf`);
+      setFeedback(`PDF generado con ${specs.length} fichas capturadas de ${campus.label}.`);
+    } catch {
+      setErrorMsg('No se pudo generar el PDF con las fichas filtradas.');
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  const activePrintHeader = CAMPUS_PRINT_HEADERS[campus.id];
+  const samplePrintFolio = formatConsecutiveFolio(
+    printPrefix.trim().toUpperCase(),
+    Math.max(1, Math.floor(printStartNumber || 1))
+  );
+  const sampleLastFolio = formatConsecutiveFolio(
+    printPrefix.trim().toUpperCase(),
+    Math.max(1, Math.floor(printStartNumber || 1)) +
+      Math.max(1, Math.min(200, Math.floor(printCount || 1))) -
+      1
+  );
+
   return (
     <div className="space-y-6">
       {/* Header & KPI Strip */}
@@ -527,11 +670,22 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
               Prospección de Secundarias
             </h2>
             <p className="text-sm text-slate-600 mt-1">
-              Administra fichas físicas y de Excel por escuela, colonia y asesor, y envía invitaciones de enero por WhatsApp al Padre/Tutor o al Aspirante.
+              Administra fichas físicas foliadas con QR y hojas de Excel por escuela, colonia y asesor, y envía invitaciones de enero por WhatsApp.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setIntakeTab('imprimir');
+                intakeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-sky-950 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4 text-sky-800" />
+              <span>Imprimir Fichas QR</span>
+            </button>
             <button
               type="button"
               onClick={() => downloadSecundariasTemplateXlsx(campus.label)}
@@ -610,11 +764,11 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
         </div>
       )}
 
-      {/* Intake Workspace: Excel Upload | Quick Manual Form | Photo/Scan OCR Workflow */}
-      <section className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6">
+      {/* Intake Workspace: Excel Upload | Quick Manual Form | Photo/Scan OCR | Print QR Slips */}
+      <section ref={intakeRef} className="bg-white border border-slate-200 rounded-xl p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200">
           <h3 className="text-base font-bold text-slate-900">
-            Registro y Carga de Fichas
+            Registro, Carga e Impresión de Fichas
           </h3>
           <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 rounded-lg">
             <button
@@ -652,6 +806,18 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
             >
               <Camera className="w-3.5 h-3.5" />
               <span>Fotos / Escaneo → Excel</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIntakeTab('imprimir')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                intakeTab === 'imprimir'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Printer className="w-3.5 h-3.5" />
+              <span>Imprimir Fichas (Folio y QR)</span>
             </button>
           </div>
         </div>
@@ -715,6 +881,18 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Folio de ficha (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={draft.folio || ''}
+                  onChange={(e) => setDraft({ ...draft, folio: e.target.value.toUpperCase() })}
+                  placeholder={campus.id === 'ramos-arizpe' ? 'COBARA-2027-0001' : 'CBDS-2027-0001'}
+                  className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
+                />
+              </div>
               <div className="sm:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Secundaria de procedencia *
@@ -736,18 +914,6 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
                   value={draft.secundariaColonia}
                   onChange={(e) => setDraft({ ...draft, secundariaColonia: e.target.value })}
                   placeholder="Ej. Zona Centro"
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Asesor que visitó
-                </label>
-                <input
-                  type="text"
-                  value={draft.asesorNombre}
-                  onChange={(e) => setDraft({ ...draft, asesorNombre: e.target.value })}
-                  placeholder="Ej. Carlos Méndez"
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
                 />
               </div>
@@ -778,18 +944,15 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Plantel destino
+                  Asesor que visitó
                 </label>
-                <select
-                  value={draft.plantel}
-                  onChange={(e) =>
-                    setDraft({ ...draft, plantel: e.target.value as CampusId })
-                  }
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
-                >
-                  <option value="saltillo">Saltillo</option>
-                  <option value="ramos-arizpe">Ramos Arizpe</option>
-                </select>
+                <input
+                  type="text"
+                  value={draft.asesorNombre}
+                  onChange={(e) => setDraft({ ...draft, asesorNombre: e.target.value })}
+                  placeholder="Ej. Carlos Méndez"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
+                />
               </div>
 
               <div className="sm:col-span-2">
@@ -829,7 +992,7 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
                 />
               </div>
 
-              <div className="sm:col-span-2">
+              <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Nombre del Padre o Tutor
                 </label>
@@ -852,6 +1015,21 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
                   placeholder="8449876543"
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg tabular-nums focus:outline-none focus:ring-2 focus:ring-sky-600"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Plantel destino
+                </label>
+                <select
+                  value={draft.plantel}
+                  onChange={(e) =>
+                    setDraft({ ...draft, plantel: e.target.value as CampusId })
+                  }
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-sky-600"
+                >
+                  <option value="saltillo">Saltillo</option>
+                  <option value="ramos-arizpe">Ramos Arizpe</option>
+                </select>
               </div>
               <div className="flex items-end">
                 <button
@@ -919,7 +1097,7 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
                 rows={8}
                 value={pastedCsvText}
                 onChange={(e) => setPastedCsvText(e.target.value)}
-                placeholder="Secundaria,Colonia Secundaria,Nombre Aspirante,Telefono Aspirante,Calle,Numero Casa,Colonia Domicilio,Nombre Padre o Tutor,Telefono Padre o Tutor,Asesor,Notas&#10;Sec. Tec. 4,Centro,Juan Perez,8441234567,Hidalgo,120,Centro,Maria Lopez,8449876543,Carlos,"
+                placeholder="Folio,Secundaria,Colonia Secundaria,Nombre Aspirante,Telefono Aspirante,Calle,Numero Casa,Colonia Domicilio,Nombre Padre o Tutor,Telefono Padre o Tutor,Asesor,Notas&#10;CBDS-2027-0001,Sec. Tec. 4,Centro,Juan Perez,8441234567,Hidalgo,120,Centro,Maria Lopez,8449876543,Carlos,"
                 className="w-full flex-1 p-3 text-xs font-mono bg-white border border-slate-300 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-600"
               />
               <div className="flex items-center justify-between gap-3">
@@ -936,6 +1114,240 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
                   <span>Importar Tabla Pegada</span>
                 </button>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tab 4: Print Blank / Pre-filled Slips with Consecutive Folio & QR */}
+        {intakeTab === 'imprimir' && (
+          <div className="pt-5 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <form onSubmit={handleGeneratePrintSlips} className="lg:col-span-6 space-y-4">
+              <div>
+                <p className="text-sm font-bold text-slate-900">
+                  Imprimir Talonario de Fichas con Folio Consecutivo y QR
+                </p>
+                <p className="text-xs text-slate-600 mt-1">
+                  Genera un PDF tamaño Carta listo para imprimir (<strong>2 fichas por hoja</strong> con línea de corte). Cada ficha lleva un <strong>Folio consecutivo único</strong> y su <strong>código QR</strong> vinculado al plantel <strong>{campus.label}</strong>.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Prefijo de folio
+                  </label>
+                  <input
+                    type="text"
+                    value={printPrefix}
+                    onChange={(e) => setPrintPrefix(e.target.value.toUpperCase())}
+                    placeholder={activePrintHeader.defaultPrefix}
+                    className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Folio inicial (#)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99999}
+                    value={printStartNumber}
+                    onChange={(e) => setPrintStartNumber(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Cantidad de fichas
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={printCount}
+                    onChange={(e) =>
+                      setPrintCount(Math.max(1, Math.min(200, Number(e.target.value) || 1)))
+                    }
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-slate-500 mr-1">Lotes rápidos:</span>
+                {[10, 20, 40, 50, 100].map((qty) => (
+                  <button
+                    key={qty}
+                    type="button"
+                    onClick={() => setPrintCount(qty)}
+                    className={`px-2.5 py-1 rounded border text-xs font-mono tabular-nums cursor-pointer ${
+                      printCount === qty
+                        ? 'bg-[#0B243E] border-[#0B243E] text-white font-semibold'
+                        : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {qty} fichas
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  URL destino del QR (se añade ?folio=... automáticamente)
+                </label>
+                <input
+                  type="url"
+                  value={printQrBaseUrl}
+                  onChange={(e) => setPrintQrBaseUrl(e.target.value)}
+                  className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
+                />
+              </div>
+
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+                <p className="text-xs font-semibold text-slate-700">
+                  Pre-llenado opcional (dejar en blanco para fichas genéricas)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    value={printPrefillSecundaria}
+                    onChange={(e) => setPrintPrefillSecundaria(e.target.value)}
+                    placeholder="Secundaria a visitar"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={printPrefillColonia}
+                    onChange={(e) => setPrintPrefillColonia(e.target.value)}
+                    placeholder="Colonia escuela"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  />
+                  <input
+                    type="text"
+                    value={printPrefillAsesor}
+                    onChange={(e) => setPrintPrefillAsesor(e.target.value)}
+                    placeholder="Nombre del asesor"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="text-xs text-slate-600">
+                  Rango: <strong className="font-mono text-slate-900">{samplePrintFolio}</strong> →{' '}
+                  <strong className="font-mono text-slate-900">{sampleLastFolio}</strong>{' '}
+                  <span className="text-slate-500">
+                    ({Math.ceil(Math.max(1, Math.min(200, printCount || 1)) / 2)} hojas Carta)
+                  </span>
+                </div>
+                <button
+                  type="submit"
+                  disabled={generatingPdf}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#12365c] disabled:opacity-50 text-xs font-semibold text-white cursor-pointer whitespace-nowrap"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>{generatingPdf ? 'Generando PDF...' : 'Generar PDF de Fichas Foliadas'}</span>
+                </button>
+              </div>
+            </form>
+
+            {/* Live Slip Header & QR Preview */}
+            <div className="lg:col-span-6 space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-600">
+                <span className="font-semibold text-slate-800 inline-flex items-center gap-1.5">
+                  <QrCode className="w-4 h-4 text-sky-800" />
+                  Vista previa de encabezado, Folio y QR ({campus.label})
+                </span>
+                <span className="text-[11px] text-slate-500">2 fichas por hoja Carta</span>
+              </div>
+
+              <div className="border border-slate-300 rounded-xl overflow-hidden bg-white shadow-sm">
+                <div className="bg-[#0B243E] text-white px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold tracking-wide truncate">
+                      {activePrintHeader.title}
+                    </p>
+                    <p className="text-[11px] text-sky-100 truncate">
+                      {activePrintHeader.address}
+                    </p>
+                    <p className="text-[10px] font-semibold text-amber-300 mt-0.5">
+                      FICHA DE DATOS · PROSPECCIÓN SECUNDARIAS · EGRESO JULIO 2027
+                    </p>
+                  </div>
+                  <div className="bg-white rounded px-2.5 py-1 text-center shrink-0">
+                    <p className="text-[9px] font-bold text-slate-500 leading-tight">
+                      FOLIO DE CONTROL
+                    </p>
+                    <p className="text-xs font-mono font-bold text-red-700 tabular-nums">
+                      {samplePrintFolio}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-4 flex gap-4 items-start">
+                  <div className="flex-1 space-y-2 text-[11px] text-slate-700">
+                    <div className="border-b border-slate-300 pb-1 flex justify-between gap-2">
+                      <span>
+                        <strong>Secundaria:</strong> {printPrefillSecundaria || '____________________'}
+                      </span>
+                      <span>
+                        <strong>Col. Esc:</strong> {printPrefillColonia || '____________'}
+                      </span>
+                    </div>
+                    <div className="border-b border-slate-300 pb-1">
+                      <strong>Nombre del Aspirante:</strong> ____________________________________
+                    </div>
+                    <div className="border-b border-slate-300 pb-1 flex justify-between gap-2">
+                      <span>
+                        <strong>Tel. Aspirante:</strong> ______________
+                      </span>
+                      <span>
+                        <strong>Calle:</strong> ____________________
+                      </span>
+                    </div>
+                    <div className="border-b border-slate-300 pb-1 flex justify-between gap-2">
+                      <span>
+                        <strong>Núm. Casa:</strong> _______
+                      </span>
+                      <span>
+                        <strong>Colonia Domicilio:</strong> ____________________
+                      </span>
+                    </div>
+                    <div className="border-b border-slate-300 pb-1">
+                      <strong>Nombre Padre o Tutor:</strong> ____________________________________
+                    </div>
+                    <div className="border-b border-slate-300 pb-1 flex justify-between gap-2">
+                      <span>
+                        <strong>Tel. Padre/Tutor:</strong> ____________
+                      </span>
+                      <span>
+                        <strong>Asesor:</strong> {printPrefillAsesor || '______________'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="w-28 shrink-0 border border-slate-200 bg-slate-50 rounded-lg p-2 text-center">
+                    {printPreviewQrUrl ? (
+                      <img
+                        src={printPreviewQrUrl}
+                        alt={`Código QR ${samplePrintFolio}`}
+                        className="w-24 h-24 mx-auto rounded bg-white"
+                      />
+                    ) : (
+                      <div className="w-24 h-24 mx-auto bg-white border border-slate-200 rounded flex items-center justify-center text-[10px] text-slate-400">
+                        QR
+                      </div>
+                    )}
+                    <p className="text-[9px] font-bold text-[#0B243E] leading-tight mt-1.5">
+                      ESCANEA PARA REGISTRO E INFO
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-500 font-mono truncate">
+                QR apunta a: {buildSlipQrUrl(printQrBaseUrl, samplePrintFolio)}
+              </p>
             </div>
           </div>
         )}
@@ -1290,6 +1702,21 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {filteredProspects.length > 0 && (
+              <button
+                type="button"
+                onClick={handlePrintFilteredProspects}
+                disabled={generatingPdf}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-50 text-xs font-semibold text-slate-800 cursor-pointer whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5 text-sky-800" />
+                <span>
+                  {generatingPdf
+                    ? 'Generando...'
+                    : `Imprimir filtradas (.pdf)${filteredProspects.length > 100 ? ' (100 máx)' : ''}`}
+                </span>
+              </button>
+            )}
             {hasActiveFilters && (
               <>
                 <button
@@ -1329,7 +1756,7 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Buscar aspirante, tutor, secundaria, colonia, asesor o teléfono..."
+              placeholder="Buscar folio, aspirante, tutor, secundaria, colonia, asesor o teléfono..."
               className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-sky-600"
             />
           </div>
@@ -1425,6 +1852,11 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
                   return (
                     <tr key={p.id} className="hover:bg-slate-50/80 align-top">
                       <td className="py-2.5 px-3">
+                        {p.folio && (
+                          <p className="font-mono tabular-nums text-[11px] font-bold text-red-700 mb-0.5">
+                            Folio: {p.folio}
+                          </p>
+                        )}
                         <p className="font-semibold text-slate-900">{p.aspiranteNombre}</p>
                         {p.aspiranteTelefonoDisplay && (
                           <p className="text-slate-600 font-mono tabular-nums mt-0.5">
@@ -1520,6 +1952,15 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
 
                           <button
                             type="button"
+                            onClick={() => handlePrintSingleProspect(p)}
+                            title="Imprimir ficha con Folio y QR (.pdf)"
+                            className="p-1.5 rounded border border-slate-200 hover:bg-sky-50 hover:text-sky-900 text-slate-600 cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => setEditingProspect(p)}
                             title="Editar ficha"
                             className="p-1.5 rounded border border-slate-200 hover:bg-slate-100 text-slate-600 cursor-pointer"
@@ -1577,6 +2018,25 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="sm:col-span-2">
+                <label className="block font-semibold text-slate-700 mb-1">Folio de ficha</label>
+                <input
+                  type="text"
+                  value={editingProspect.folio || ''}
+                  onChange={(e) =>
+                    setEditingProspect({
+                      ...editingProspect,
+                      folio: e.target.value.toUpperCase(),
+                    })
+                  }
+                  placeholder={
+                    editingProspect.plantel === 'ramos-arizpe'
+                      ? 'COBARA-2027-0001'
+                      : 'CBDS-2027-0001'
+                  }
+                  className="w-full px-3 py-2 font-mono uppercase border border-slate-300 rounded-lg"
+                />
+              </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Secundaria</label>
                 <input
