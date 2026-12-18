@@ -1,0 +1,331 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isBootstrapAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'ccajrbking@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function hasUserDoc() {
+      return isVerifiedUser() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDocData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isActiveStaff() {
+      return isAdmin() || (
+        hasUserDoc() &&
+        userDocData().active == true &&
+        userDocData().role in ['admin', 'secretaria', 'asesor']
+      );
+    }
+
+    function canAccessCampus(plantel) {
+      return isAdmin() || (
+        isActiveStaff() && (
+          userDocData().campus == 'ambos' ||
+          userDocData().campus == plantel
+        )
+      );
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdminGrant(data, docUid) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == docUid &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        isValidId(data.grantedBy) &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidUserAccount(data, docUid) {
+      return data.keys().hasAll([
+          'uid', 'username', 'fullName', 'role', 'campus',
+          'email', 'phoneRaw', 'phoneDisplay', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'username', 'fullName', 'role', 'campus',
+          'email', 'phoneRaw', 'phoneDisplay', 'active', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == docUid &&
+        data.username is string &&
+        data.username.size() >= 3 && data.username.size() <= 40 &&
+        data.username.matches('^[a-zA-Z0-9._\\-]+$') &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.role in ['admin', 'secretaria', 'asesor', 'pendiente'] &&
+        data.campus in ['saltillo', 'ramos-arizpe', 'ambos'] &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
+        data.phoneRaw is string && data.phoneRaw.size() <= 15 &&
+        data.phoneDisplay is string && data.phoneDisplay.size() <= 24 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRecoveryRequest(data) {
+      return data.keys().hasAll([
+          'channel', 'recoveryType', 'contactInput', 'requesterName',
+          'status', 'resolutionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'channel', 'recoveryType', 'contactInput', 'requesterName',
+          'status', 'resolutionNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.channel in ['correo', 'whatsapp', 'sms'] &&
+        data.recoveryType in ['usuario', 'contrasena', 'ambos'] &&
+        data.contactInput is string && data.contactInput.size() >= 3 && data.contactInput.size() <= 160 &&
+        data.requesterName is string && data.requesterName.size() <= 120 &&
+        data.status in ['pendiente', 'atendido'] &&
+        data.resolutionNote is string && data.resolutionNote.size() <= 240 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPublicDeskConfig(data) {
+      return data.keys().hasAll([
+          'deskLabel', 'supportWhatsappRaw', 'supportWhatsappDisplay',
+          'supportEmail', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'deskLabel', 'supportWhatsappRaw', 'supportWhatsappDisplay',
+          'supportEmail', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.deskLabel is string && data.deskLabel.size() <= 80 &&
+        data.supportWhatsappRaw is string && data.supportWhatsappRaw.size() <= 15 &&
+        data.supportWhatsappDisplay is string && data.supportWhatsappDisplay.size() <= 24 &&
+        data.supportEmail is string && data.supportEmail.size() <= 160 &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidSecondaryCampaignConfig(data) {
+      return data.keys().hasAll([
+          'templateTutor', 'templateAspirante', 'batchSize',
+          'cooldownSeconds', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'templateTutor', 'templateAspirante', 'batchSize',
+          'cooldownSeconds', 'updatedBy', 'updatedAt'
+        ]) &&
+        data.templateTutor is string && data.templateTutor.size() <= 1000 &&
+        data.templateAspirante is string && data.templateAspirante.size() <= 1000 &&
+        data.batchSize is int && data.batchSize >= 5 && data.batchSize <= 50 &&
+        data.cooldownSeconds is int && data.cooldownSeconds >= 3 && data.cooldownSeconds <= 120 &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidSecondaryProspect(data, docId) {
+      return data.keys().hasAll([
+          'id', 'plantel', 'secundariaNombre', 'secundariaColonia',
+          'aspiranteNombre', 'aspiranteTelefonoRaw', 'aspiranteTelefonoDisplay',
+          'domicilioCalle', 'domicilioNumero', 'domicilioColonia',
+          'tutorNombre', 'tutorTelefonoRaw', 'tutorTelefonoDisplay',
+          'asesorNombre', 'estado', 'notas', 'ultimoDestinatario',
+          'fechaUltimoEnvio', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'plantel', 'secundariaNombre', 'secundariaColonia',
+          'aspiranteNombre', 'aspiranteTelefonoRaw', 'aspiranteTelefonoDisplay',
+          'domicilioCalle', 'domicilioNumero', 'domicilioColonia',
+          'tutorNombre', 'tutorTelefonoRaw', 'tutorTelefonoDisplay',
+          'asesorNombre', 'estado', 'notas', 'ultimoDestinatario',
+          'fechaUltimoEnvio', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.plantel in ['saltillo', 'ramos-arizpe'] &&
+        data.secundariaNombre is string && data.secundariaNombre.size() <= 160 &&
+        data.secundariaColonia is string && data.secundariaColonia.size() <= 120 &&
+        data.aspiranteNombre is string && data.aspiranteNombre.size() <= 140 &&
+        data.aspiranteTelefonoRaw is string && data.aspiranteTelefonoRaw.size() <= 15 &&
+        data.aspiranteTelefonoDisplay is string && data.aspiranteTelefonoDisplay.size() <= 24 &&
+        data.domicilioCalle is string && data.domicilioCalle.size() <= 140 &&
+        data.domicilioNumero is string && data.domicilioNumero.size() <= 30 &&
+        data.domicilioColonia is string && data.domicilioColonia.size() <= 120 &&
+        data.tutorNombre is string && data.tutorTelefonoRaw is string &&
+        data.tutorNombre.size() <= 140 &&
+        data.tutorTelefonoRaw.size() <= 15 &&
+        data.tutorTelefonoDisplay is string && data.tutorTelefonoDisplay.size() <= 24 &&
+        data.asesorNombre is string && data.asesorNombre.size() <= 120 &&
+        data.estado in [
+          'pendiente', 'contactado_tutor', 'contactado_aspirante',
+          'respondio', 'cita_plantel', 'inscrito', 'baja'
+        ] &&
+        data.notas is string && data.notas.size() <= 400 &&
+        data.ultimoDestinatario in ['', 'tutor', 'aspirante'] &&
+        data.fechaUltimoEnvio is string && data.fechaUltimoEnvio.size() <= 40 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+
+    // Admin grants
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isAdmin() && isValidAdminGrant(incoming(), uid);
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Staff profiles & PII isolation
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidUserAccount(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(uid) &&
+            incoming().role == 'pendiente' &&
+            incoming().active == false
+          )
+        );
+      allow update: if isValidId(uid) && isValidUserAccount(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'fullName', 'role', 'campus', 'email',
+            'phoneRaw', 'phoneDisplay', 'active', 'updatedAt'
+          ])) ||
+          (isOwner(uid) &&
+            incoming().role == existing().role &&
+            incoming().active == existing().active &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'username', 'fullName', 'campus', 'phoneRaw', 'phoneDisplay', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // Account recovery tickets (public create-only pending ticket, Admin-only read/resolve)
+    match /recoveryRequests/{requestId} {
+      allow get: if isValidId(requestId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(requestId) &&
+        isValidRecoveryRequest(incoming()) &&
+        incoming().status == 'pendiente' &&
+        incoming().resolutionNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) &&
+        isAdmin() &&
+        isValidRecoveryRequest(incoming()) &&
+        existing().status == 'pendiente' &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'resolutionNote', 'updatedAt'
+        ]);
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
+    // Institutional desk settings for login/recovery
+    match /appSettings/{settingId} {
+      allow get: if settingId == 'public';
+      allow list: if false;
+      allow create, update: if isValidId(settingId) &&
+        settingId == 'public' &&
+        isAdmin() &&
+        isValidPublicDeskConfig(incoming());
+      allow delete: if false;
+    }
+
+    // Shared WhatsApp campaign settings for Secundarias
+    match /campaignSettings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'secondary' && isActiveStaff();
+      allow list: if false;
+      allow create, update: if isValidId(settingId) &&
+        settingId == 'secondary' &&
+        isActiveStaff() &&
+        isValidSecondaryCampaignConfig(incoming());
+      allow delete: if false;
+    }
+
+    // Secundarias 2027 prospects
+    match /secondaryProspects/{prospectId} {
+      allow get: if isValidId(prospectId) && canAccessCampus(existing().plantel);
+      allow list: if isActiveStaff() &&
+        resource.data.plantel in ['saltillo', 'ramos-arizpe'] && (
+          isAdmin() ||
+          userDocData().campus == 'ambos' ||
+          resource.data.plantel == userDocData().campus
+        );
+      allow create: if isValidId(prospectId) &&
+        isValidSecondaryProspect(incoming(), prospectId) &&
+        canAccessCampus(incoming().plantel) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(prospectId) &&
+        isValidSecondaryProspect(incoming(), prospectId) &&
+        canAccessCampus(existing().plantel) &&
+        canAccessCampus(incoming().plantel) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'plantel', 'secundariaNombre', 'secundariaColonia',
+            'aspiranteNombre', 'aspiranteTelefonoRaw', 'aspiranteTelefonoDisplay',
+            'domicilioCalle', 'domicilioNumero', 'domicilioColonia',
+            'tutorNombre', 'tutorTelefonoRaw', 'tutorTelefonoDisplay',
+            'asesorNombre', 'estado', 'notas', 'ultimoDestinatario',
+            'fechaUltimoEnvio', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(prospectId) && (
+        isAdmin() ||
+        (isActiveStaff() && canAccessCampus(existing().plantel) && existing().createdByUid == request.auth.uid)
+      );
+    }
+  }
+}

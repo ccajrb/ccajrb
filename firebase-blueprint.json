@@ -1,0 +1,384 @@
+{
+  "entities": {
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit administrator privilege grant keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Staff user profile with role, campus assignment, and registered email/WhatsApp/SMS recovery channels.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "username": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9._\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "secretaria", "asesor", "pendiente"]
+        },
+        "campus": {
+          "type": "string",
+          "enum": ["saltillo", "ramos-arizpe", "ambos"]
+        },
+        "email": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "phoneRaw": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "phoneDisplay": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "fullName",
+        "role",
+        "campus",
+        "email",
+        "phoneRaw",
+        "phoneDisplay",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RecoveryRequest": {
+      "title": "RecoveryRequest",
+      "description": "Account username or password recovery ticket routed via registered Email, WhatsApp, or SMS.",
+      "type": "object",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "enum": ["correo", "whatsapp", "sms"]
+        },
+        "recoveryType": {
+          "type": "string",
+          "enum": ["usuario", "contrasena", "ambos"]
+        },
+        "contactInput": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "requesterName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendiente", "atendido"]
+        },
+        "resolutionNote": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "channel",
+        "recoveryType",
+        "contactInput",
+        "requesterName",
+        "status",
+        "resolutionNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicDeskConfig": {
+      "title": "PublicDeskConfig",
+      "description": "Institutional support desk contact info shown on the sign-in and recovery screen.",
+      "type": "object",
+      "properties": {
+        "deskLabel": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "supportWhatsappRaw": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "supportWhatsappDisplay": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "supportEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "deskLabel",
+        "supportWhatsappRaw",
+        "supportWhatsappDisplay",
+        "supportEmail",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "SecondaryCampaignConfig": {
+      "title": "SecondaryCampaignConfig",
+      "description": "Shared WhatsApp template and batch pacing settings for Secundarias 2027 outreach.",
+      "type": "object",
+      "properties": {
+        "templateTutor": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "templateAspirante": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "batchSize": {
+          "type": "integer"
+        },
+        "cooldownSeconds": {
+          "type": "integer"
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "templateTutor",
+        "templateAspirante",
+        "batchSize",
+        "cooldownSeconds",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "SecondaryProspectDoc": {
+      "title": "SecondaryProspectDoc",
+      "description": "Middle school graduating July 2027 prospect slip synced across authorized campus staff.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plantel": {
+          "type": "string",
+          "enum": ["saltillo", "ramos-arizpe"]
+        },
+        "secundariaNombre": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "secundariaColonia": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "aspiranteNombre": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "aspiranteTelefonoRaw": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "aspiranteTelefonoDisplay": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "domicilioCalle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "domicilioNumero": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "domicilioColonia": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "tutorNombre": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "tutorTelefonoRaw": {
+          "type": "string",
+          "maxLength": 15
+        },
+        "tutorTelefonoDisplay": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "asesorNombre": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "estado": {
+          "type": "string",
+          "enum": [
+            "pendiente",
+            "contactado_tutor",
+            "contactado_aspirante",
+            "respondio",
+            "cita_plantel",
+            "inscrito",
+            "baja"
+          ]
+        },
+        "notas": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "ultimoDestinatario": {
+          "type": "string",
+          "enum": ["", "tutor", "aspirante"]
+        },
+        "fechaUltimoEnvio": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "plantel",
+        "secundariaNombre",
+        "secundariaColonia",
+        "aspiranteNombre",
+        "aspiranteTelefonoRaw",
+        "aspiranteTelefonoDisplay",
+        "domicilioCalle",
+        "domicilioNumero",
+        "domicilioColonia",
+        "tutorNombre",
+        "tutorTelefonoRaw",
+        "tutorTelefonoDisplay",
+        "asesorNombre",
+        "estado",
+        "notas",
+        "ultimoDestinatario",
+        "fechaUltimoEnvio",
+        "createdByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Explicit administrator role grants managed by Dirección."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Staff user accounts with PII (email and registered WhatsApp/SMS phone) restricted to owner or Admin."
+    },
+    "/recoveryRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/RecoveryRequest" },
+      "description": "Account recovery tickets created by locked-out users and readable/resolved exclusively by Admins."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/PublicDeskConfig" },
+      "description": "Institutional support desk contact settings displayed on sign-in and recovery screens."
+    },
+    "/campaignSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/SecondaryCampaignConfig" },
+      "description": "Shared WhatsApp template and pacing configuration for Secundarias 2027."
+    },
+    "/secondaryProspects/{prospectId}": {
+      "schema": { "$ref": "#/entities/SecondaryProspectDoc" },
+      "description": "Secundarias Egreso Julio 2027 prospect slips scoped by campus and active verified staff."
+    }
+  }
+}
