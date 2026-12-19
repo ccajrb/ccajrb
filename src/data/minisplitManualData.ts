@@ -1,5 +1,5 @@
 import logoCbds from '../assets/images/logo_cbds.png';
-import imgMod1 from '../assets/images/minisplit_mod1_electricidad_1797652047608.jpg';
+import imgMod1 from '../assets/images/minisplit_mod1_cargas_basicas_1797655271947.jpg';
 import imgMod2 from '../assets/images/minisplit_mod2_seguridad_1797652047954.jpg';
 import imgMod3 from '../assets/images/minisplit_mod3_medicion_1797652048080.jpg';
 import imgMod4 from '../assets/images/minisplit_mod4_refrigerantes_1797652048844.jpg';
@@ -158,8 +158,8 @@ export const COURSE_MODULES: CourseModule[] = [
     objective:
       'Comprender los fundamentos eléctricos necesarios para la instalación de equipos minisplit, garantizando seguridad, lectura precisa de diagramas y eficiencia en las conexiones.',
     image: imgMod1,
-    imageAlt: 'Tablero didáctico de electricidad para minisplit con pastilla termomagnética, cables codificados y multímetro digital',
-    imageCaption: 'Figura 1.1 · Tablero didáctico de alimentación eléctrica, centro de carga con interruptor termomagnético, barra de tierra y medición con multímetro.',
+    imageAlt: 'Circuito eléctrico básico con cargas simples: foco o lámpara y ventilador conectados en paralelo con interruptor, pastilla termomagnética, cables codificados y multímetro digital',
+    imageCaption: 'Figura 1.1 · Circuito monofásico básico de práctica con únicamente dos cargas eléctricas (foco / lámpara y ventilador), interruptor, pastilla termomagnética, código de colores (Fase, Neutro, Tierra) y multímetro.',
     accentLabel: 'Fundamento eléctrico',
     subtopics: [
       {

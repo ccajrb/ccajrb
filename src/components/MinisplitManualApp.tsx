@@ -12,8 +12,10 @@ import {
   Printer,
   RotateCcw,
   Search,
+  ShieldAlert,
   Video,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import {
   COURSE_CALENDAR_2027,
@@ -30,6 +32,7 @@ import {
 } from '../data/minisplitVideos';
 import { MinisplitInteractiveLab } from './MinisplitInteractiveDiagrams';
 import { MinisplitInstallGuideSection } from './MinisplitInstallGuideSection';
+import { MinisplitModule1ExtrasSection } from './MinisplitModule1ExtrasSection';
 import { ManualVideoCard, ModuleVideosStrip } from './MinisplitVideoSection';
 import {
   downloadCompleteManualPdf,
@@ -604,6 +607,35 @@ export const MinisplitManualApp: React.FC = () => {
                   <strong className="text-[#0B243E]">Objetivo del módulo:</strong> {currentModule.objective}
                 </p>
 
+                {currentModule.number === 1 && (
+                  <div className="no-print flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document
+                          .getElementById('seguridad-electrica')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-amber-900 bg-amber-50 border border-amber-300 hover:bg-amber-100 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
+                      Reglas de seguridad eléctrica
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document
+                          .getElementById('tablero-domiciliario')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B243E] bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Zap className="w-3.5 h-3.5 text-sky-700" aria-hidden="true" />
+                      Tablero instalación domiciliaria
+                    </button>
+                  </div>
+                )}
+
                 {currentModule.number === 6 && (
                   <div className="no-print flex flex-wrap items-center gap-2 pt-1">
                     <button
@@ -636,12 +668,12 @@ export const MinisplitManualApp: React.FC = () => {
 
               {/* Module technical illustration */}
               <figure className="rounded-xl overflow-hidden border border-slate-200 bg-white">
-                <div className="aspect-[16/9] bg-slate-100">
+                <div className={`aspect-[16/9] ${currentModule.number === 1 ? 'bg-white' : 'bg-slate-100'}`}>
                   <img
                     src={currentModule.image}
                     alt={currentModule.imageAlt}
                     referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
+                    className={`w-full h-full ${currentModule.number === 1 ? 'object-contain' : 'object-cover'}`}
                   />
                 </div>
                 <figcaption className="px-4 py-3 text-xs text-slate-600 border-t border-slate-200">
@@ -653,6 +685,9 @@ export const MinisplitManualApp: React.FC = () => {
               <section className="no-print">
                 <MinisplitInteractiveLab moduleNumber={currentModule.number} />
               </section>
+
+              {/* Module 1 Extra: Electrical Safety Rules + Residential Installation Training Board */}
+              {currentModule.number === 1 && <MinisplitModule1ExtrasSection />}
 
               {/* All 10 Subtopics */}
               <section className="space-y-6">

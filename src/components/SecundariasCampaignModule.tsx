@@ -63,9 +63,11 @@ import {
   type SecondaryProspectStatus,
   type SecondaryRecipientTarget,
 } from '../utils/secundariasProspects';
+import { QrPhotoDropPanel } from './QrPhotoDropPanel';
 
 interface SecundariasCampaignModuleProps {
   campus: CampusConfig;
+  staffUid?: string;
   prospects: SecondaryProspect[];
   allProspectsByCampus: Record<CampusId, SecondaryProspect[]>;
   settings: SecondaryCampaignSettings;
@@ -92,6 +94,7 @@ const EMPTY_DRAFT = (campusId: CampusId): SecondaryProspectDraft => ({
 
 export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps> = ({
   campus,
+  staffUid,
   prospects,
   allProspectsByCampus,
   settings,
@@ -1046,7 +1049,13 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
 
         {/* Tab 3: Photo / Scan OCR Assistant + Paste CSV */}
         {intakeTab === 'escaner' && (
-          <div className="pt-5 grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="pt-5">
+            <QrPhotoDropPanel
+              campusId={campus.id}
+              campusLabel={campus.label}
+              staffUid={staffUid}
+            />
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-slate-900">
@@ -1114,6 +1123,7 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
                   <span>Importar Tabla Pegada</span>
                 </button>
               </div>
+            </div>
             </div>
           </div>
         )}

@@ -37,8 +37,10 @@ import {
 } from '../utils/secundariasProspects';
 import { CampanasAuthGate } from './CampanasAuthGate';
 import { CampanasUsersModal } from './CampanasUsersModal';
+import { PhonePhotoDropView } from './PhonePhotoDropView';
 import { SecundariasCampaignModule } from './SecundariasCampaignModule';
 import { WhatsAppCampaignModule } from './WhatsAppCampaignModule';
+import { isValidCapabilitySessionId } from '../utils/photoDropService';
 
 class CampaignsErrorBoundary extends Component<
   { children: React.ReactNode },
@@ -429,6 +431,7 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
         {activeTab === 'secundarias' ? (
           <SecundariasCampaignModule
             campus={campus}
+            staffUid={firebaseUser.uid}
             prospects={secondaryStore.prospectsByCampus[activeCampusId]}
             allProspectsByCampus={secondaryStore.prospectsByCampus}
             settings={secondaryStore.settings}
@@ -488,8 +491,23 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
   );
 };
 
-export const StandaloneCampaignsApp: React.FC = () => (
-  <CampaignsErrorBoundary>
-    <StandaloneCampaignsWorkspace />
-  </CampaignsErrorBoundary>
-);
+export const StandaloneCampaignsApp: React.FC = () => {
+  const scanSessionId =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('scan')
+      : null;
+
+  if (isValidCapabilitySessionId(scanSessionId)) {
+    return (
+      <CampaignsErrorBoundary>
+        <PhonePhotoDropView sessionId={scanSessionId} />
+      </CampaignsErrorBoundary>
+    );
+  }
+
+  return (
+    <CampaignsErrorBoundary>
+      <StandaloneCampaignsWorkspace />
+    </CampaignsErrorBoundary>
+  );
+};

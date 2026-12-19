@@ -10,6 +10,12 @@ import {
   INSTALLATION_STEPS,
   TRAINING_STAND_PLAN,
 } from '../data/minisplitInstallGuideData';
+import {
+  ELECTRICAL_SAFETY_GOLDEN_RULES,
+  ELECTRICAL_SAFETY_WORKSHOP_RULES,
+  ELECTRICAL_WIRE_COLORS,
+  RESIDENTIAL_BOARD_INFO,
+} from '../data/minisplitModule1ExtrasData';
 
 const NAVY: [number, number, number] = [11, 36, 62];
 const SKY: [number, number, number] = [2, 132, 199];
@@ -548,9 +554,207 @@ async function renderModule(doc: jsPDF, mod: CourseModule): Promise<void> {
     }
   }
 
+  if (mod.number === 1) {
+    await renderModule1IllustratedAppendices(doc);
+  }
+
   if (mod.number === 6) {
     await renderModule6IllustratedAppendices(doc);
   }
+}
+
+async function renderModule1IllustratedAppendices(doc: jsPDF): Promise<void> {
+  // ===== ANEXO M1-A: REGLAS DE SEGURIDAD ELÉCTRICA =====
+  doc.addPage();
+  let y = addPageHeader(doc, 'Anexo M1 · Reglas de seguridad eléctrica');
+
+  doc.setTextColor(...AMBER_TEXT);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('LECTURA OBLIGATORIA ANTES DE CUALQUIER PRÁCTICA  ·  NOM-001-SEDE', MARGIN, y + 1);
+  y += 6.5;
+
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14.5);
+  doc.text('Reglas de seguridad eléctrica (10 reglas)', MARGIN, y);
+  y += 5.5;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...SLATE_MUTED);
+  const introLines = doc.splitTextToSize(
+    'Toda práctica con foco, ventilador, tablero domiciliario o equipo minisplit exige cumplir estas diez reglas sin excepción para evitar choque eléctrico, arco o cortocircuito.',
+    CONTENT_W
+  );
+  doc.text(introLines, MARGIN, y);
+  y += introLines.length * 3.8 + 5;
+
+  // 5 Reglas de Oro
+  doc.setFillColor(...AMBER_BG);
+  doc.rect(MARGIN, y, CONTENT_W, 7.5, 'F');
+  doc.setTextColor(...AMBER_TEXT);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.2);
+  doc.text('Las 5 reglas de oro antes de intervenir un circuito', MARGIN + 3.5, y + 5);
+  y += 11;
+
+  for (const r of ELECTRICAL_SAFETY_GOLDEN_RULES) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...NAVY);
+    doc.text(`${r.number}. ${r.title}`, MARGIN + 2, y);
+    y += 3.9;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...SLATE_DARK);
+    const dl = doc.splitTextToSize(r.detail, CONTENT_W - 9);
+    doc.text(dl, MARGIN + 6.5, y);
+    y += dl.length * 3.6 + 3.2;
+  }
+
+  y += 3;
+  // 5 Reglas de taller y EPP
+  doc.setFillColor(...SOFT_BG);
+  doc.setDrawColor(...BORDER);
+  doc.rect(MARGIN, y, CONTENT_W, 7.5, 'FD');
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.2);
+  doc.text('Seguridad personal, herramienta y taller', MARGIN + 3.5, y + 5);
+  y += 11;
+
+  for (const r of ELECTRICAL_SAFETY_WORKSHOP_RULES) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...NAVY);
+    doc.text(`${r.number}. ${r.title}`, MARGIN + 2, y);
+    y += 3.9;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...SLATE_DARK);
+    const dl = doc.splitTextToSize(r.detail, CONTENT_W - 9);
+    doc.text(dl, MARGIN + 6.5, y);
+    y += dl.length * 3.6 + 3.2;
+  }
+
+  y += 4;
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.2);
+  doc.text('Código básico de colores de conductores (instalación residencial)', MARGIN, y);
+  y += 4.5;
+
+  const cw = CONTENT_W / 3 - 2;
+  ELECTRICAL_WIRE_COLORS.forEach((wc, idx) => {
+    const cx = MARGIN + idx * (cw + 3);
+    doc.setFillColor(...SOFT_BG);
+    doc.setDrawColor(...BORDER);
+    doc.roundedRect(cx, y, cw, 22, 1.2, 1.2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.3);
+    doc.setTextColor(...NAVY);
+    doc.text(wc.role, cx + 3, y + 5);
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(7.3);
+    doc.setTextColor(...SKY);
+    doc.text(wc.colors, cx + 3, y + 9.2);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(...SLATE_DARK);
+    const rl = doc.splitTextToSize(wc.rule, cw - 6);
+    doc.text(rl, cx + 3, y + 13.5);
+  });
+
+  // ===== ANEXO M1-B: TABLERO DE INSTALACIÓN ELÉCTRICA DOMICILIARIA =====
+  doc.addPage();
+  y = addPageHeader(doc, 'Anexo M1 · Tablero eléctrico domiciliario');
+
+  doc.setTextColor(...SKY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('PRÁCTICA VISUAL EN AULA  ·  INSTALACIÓN RESIDENCIAL', MARGIN, y + 1);
+  y += 6.5;
+
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text(RESIDENTIAL_BOARD_INFO.title, MARGIN, y);
+  y += 5.5;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.4);
+  doc.setTextColor(...SLATE_DARK);
+  const sumLines = doc.splitTextToSize(RESIDENTIAL_BOARD_INFO.summary, CONTENT_W);
+  doc.text(sumLines, MARGIN, y);
+  y += sumLines.length * 3.8 + 4;
+
+  const boardImg = await loadImageAsDataUrl(RESIDENTIAL_BOARD_INFO.image, 'image/jpeg');
+  if (boardImg) {
+    const bw = CONTENT_W;
+    const bh = Math.min((boardImg.height / boardImg.width) * bw, 98);
+    doc.addImage(boardImg.dataUrl, 'JPEG', MARGIN, y, bw, bh);
+    doc.setDrawColor(...BORDER);
+    doc.rect(MARGIN, y, bw, bh);
+    y += bh + 3.5;
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.4);
+    doc.setTextColor(...SLATE_MUTED);
+    const capLines = doc.splitTextToSize(RESIDENTIAL_BOARD_INFO.imageCaption, CONTENT_W);
+    doc.text(capLines, MARGIN, y);
+    y += capLines.length * 3.3 + 5;
+  }
+
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.8);
+  doc.text('Componentes visibles en el tablero domiciliario', MARGIN, y);
+  y += 4;
+
+  const colW = [48, 46, CONTENT_W - 94];
+  const headers = ['Componente', 'Especificación típica', 'Función en la instalación'];
+  doc.setFillColor(...NAVY);
+  doc.rect(MARGIN, y, CONTENT_W, 6.2, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  let hx = MARGIN + 2;
+  headers.forEach((h, i) => {
+    doc.text(h, hx, y + 4.2);
+    hx += colW[i];
+  });
+  y += 6.2;
+
+  doc.setFontSize(7.4);
+  RESIDENTIAL_BOARD_INFO.components.forEach((comp, idx) => {
+    const l0 = doc.splitTextToSize(comp.label, colW[0] - 3);
+    const l1 = doc.splitTextToSize(comp.wireColorOrSpec, colW[1] - 3);
+    const l2 = doc.splitTextToSize(comp.functionText, colW[2] - 3);
+    const rowH = Math.max(6.5, Math.max(l0.length, l1.length, l2.length) * 3.3 + 2.8);
+    if (y + rowH > FOOTER_Y - 10) {
+      doc.addPage();
+      y = addPageHeader(doc, 'Anexo M1 · Tablero domiciliario (continuación)');
+    }
+    if (idx % 2 === 1) {
+      doc.setFillColor(...SOFT_BG);
+      doc.rect(MARGIN, y, CONTENT_W, rowH, 'F');
+    }
+    doc.setDrawColor(...BORDER);
+    doc.line(MARGIN, y + rowH, PAGE_W - MARGIN, y + rowH);
+    let cx = MARGIN + 2;
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...NAVY);
+    doc.text(l0, cx, y + 3.8);
+    cx += colW[0];
+    doc.setFont('courier', 'normal');
+    doc.setTextColor(...SKY);
+    doc.text(l1, cx, y + 3.8);
+    cx += colW[1];
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...SLATE_DARK);
+    doc.text(l2, cx, y + 3.8);
+    y += rowH;
+  });
 }
 
 async function renderModule6IllustratedAppendices(doc: jsPDF): Promise<void> {

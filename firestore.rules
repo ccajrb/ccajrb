@@ -337,6 +337,45 @@ service cloud.firestore {
         data.uploadedAt is timestamp && data.uploadedAt == request.time;
     }
 
+    function isValidPhotoDropSession(data, sessionId) {
+      return data.keys().hasAll([
+          'id', 'plantel', 'createdByUid', 'active', 'photoCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'plantel', 'createdByUid', 'active', 'photoCount', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == sessionId &&
+        sessionId.size() >= 48 &&
+        data.plantel in ['saltillo', 'ramos-arizpe'] &&
+        isValidId(data.createdByUid) &&
+        data.active is bool &&
+        data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPhotoDropItem(data, photoId) {
+      return data.keys().hasAll([
+          'id', 'fileName', 'mimeType', 'fileSize', 'width', 'height', 'dataUrl', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'fileName', 'mimeType', 'fileSize', 'width', 'height', 'dataUrl', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == photoId &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160 &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+        data.fileSize is int && data.fileSize >= 1 && data.fileSize <= 15000000 &&
+        data.width is int && data.width >= 1 && data.width <= 6000 &&
+        data.height is int && data.height >= 1 && data.height <= 6000 &&
+        data.dataUrl is string &&
+        data.dataUrl.size() >= 40 &&
+        data.dataUrl.size() <= 750000 &&
+        data.dataUrl.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$') &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
     // 4. Collection Rules
 
     // Admin grants
@@ -561,6 +600,59 @@ service cloud.firestore {
           isActiveStaff() ||
           applicantId.size() >= 48
         );
+      }
+    }
+
+    // QR Phone-to-PC Photo Drop sessions (capability-keyed, zero public listing)
+    match /photoDropSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (
+        isActiveStaff() ||
+        sessionId.size() >= 48
+      );
+      allow list: if isActiveStaff();
+      allow create: if isValidId(sessionId) &&
+        isActiveStaff() &&
+        isValidPhotoDropSession(incoming(), sessionId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().active == true &&
+        incoming().photoCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId) &&
+        isValidPhotoDropSession(incoming(), sessionId) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().plantel == existing().plantel &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isActiveStaff() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['active', 'photoCount', 'updatedAt'])) ||
+          (sessionId.size() >= 48 &&
+            existing().active == true &&
+            incoming().active == true &&
+            existing().photoCount < 60 &&
+            incoming().photoCount == existing().photoCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['photoCount', 'updatedAt']))
+        );
+      allow delete: if isValidId(sessionId) && (
+        isAdmin() ||
+        (isActiveStaff() && existing().createdByUid == request.auth.uid)
+      );
+
+      match /photos/{photoId} {
+        allow get: if isValidId(sessionId) && isValidId(photoId) && isActiveStaff();
+        allow list: if isValidId(sessionId) && isActiveStaff();
+        allow create: if isValidId(sessionId) &&
+          isValidId(photoId) &&
+          sessionId.size() >= 48 &&
+          isValidPhotoDropItem(incoming(), photoId) &&
+          exists(/databases/$(database)/documents/photoDropSessions/$(sessionId)) &&
+          get(/databases/$(database)/documents/photoDropSessions/$(sessionId)).data.active == true &&
+          get(/databases/$(database)/documents/photoDropSessions/$(sessionId)).data.photoCount < 60 &&
+          getAfter(/databases/$(database)/documents/photoDropSessions/$(sessionId)).data.photoCount ==
+            get(/databases/$(database)/documents/photoDropSessions/$(sessionId)).data.photoCount + 1;
+        allow update: if false;
+        allow delete: if isValidId(sessionId) && isValidId(photoId) && isActiveStaff();
       }
     }
   }

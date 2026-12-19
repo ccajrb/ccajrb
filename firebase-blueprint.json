@@ -573,6 +573,60 @@
         "uploadedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["docKey", "fileName", "mimeType", "fileSize", "dataUrl", "uploadedAt"]
+    },
+    "PhotoDropSession": {
+      "title": "PhotoDropSession",
+      "description": "Ephemeral capability-keyed session enabling a staff member's phone to send compressed photos of handwritten prospect slips directly to their PC screen.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 48,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plantel": {
+          "type": "string",
+          "enum": ["saltillo", "ramos-arizpe"]
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "active": { "type": "boolean" },
+        "photoCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "plantel", "createdByUid", "active", "photoCount", "createdAt", "updatedAt"]
+    },
+    "PhotoDropItem": {
+      "title": "PhotoDropItem",
+      "description": "Compressed image uploaded from a phone camera into an active QR photo drop session.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "fileSize": { "type": "integer" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 40,
+          "maxLength": 750000,
+          "pattern": "^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fileName", "mimeType", "fileSize", "width", "height", "dataUrl", "createdAt"]
     }
   },
   "firestore": {
@@ -623,6 +677,14 @@
     "/applicants/{applicantId}/files/{docKey}": {
       "schema": { "$ref": "#/entities/ApplicantFileDoc" },
       "description": "Compressed applicant document attachments under the capability-keyed applicant record."
+    },
+    "/photoDropSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/PhotoDropSession" },
+      "description": "Capability-keyed QR bridge sessions for sending handwritten slip photos from phone to PC."
+    },
+    "/photoDropSessions/{sessionId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/PhotoDropItem" },
+      "description": "Compressed slip photos sent from phone camera to the authenticated staff member's PC."
     }
   }
 }
