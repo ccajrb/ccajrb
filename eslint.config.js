@@ -7,6 +7,7 @@ export default [
       'dist-campanas/**/*',
       'dist-admin/**/*',
       'dist-rvoe/**/*',
+      'dist-minisplit/**/*',
       'node_modules/**/*',
       'src/**/*',
     ],
