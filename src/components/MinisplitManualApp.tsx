@@ -12,6 +12,7 @@ import {
   Printer,
   RotateCcw,
   Search,
+  Video,
   Wrench,
 } from 'lucide-react';
 import {
@@ -22,13 +23,20 @@ import {
   TOTAL_COURSE_SESSIONS,
   TOTAL_SUBTOPICS,
 } from '../data/minisplitManualData';
+import {
+  getVideosForModule,
+  getVideosForSubtopic,
+  MANUAL_VIDEOS,
+} from '../data/minisplitVideos';
 import { MinisplitInteractiveLab } from './MinisplitInteractiveDiagrams';
+import { MinisplitInstallGuideSection } from './MinisplitInstallGuideSection';
+import { ManualVideoCard, ModuleVideosStrip } from './MinisplitVideoSection';
 import {
   downloadCompleteManualPdf,
   downloadSingleModulePdf,
 } from '../utils/minisplitManualPdf';
 
-type ActiveSection = 'programa' | 'modulos' | 'calendario' | 'recursos';
+type ActiveSection = 'programa' | 'modulos' | 'videos' | 'calendario' | 'recursos';
 
 const STORAGE_KEY = 'cbds_minisplit_progress_v1';
 
@@ -36,6 +44,7 @@ export const MinisplitManualApp: React.FC = () => {
   const [activeSection, setActiveSection] = useState<ActiveSection>('programa');
   const [selectedModuleId, setSelectedModuleId] = useState<string>(COURSE_MODULES[0].id);
   const [calendarMonthFilter, setCalendarMonthFilter] = useState<string>('Todos');
+  const [videoModuleFilter, setVideoModuleFilter] = useState<number | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [pdfBusy, setPdfBusy] = useState<'none' | 'all' | 'module'>('none');
   const [pdfError, setPdfError] = useState<string>('');
@@ -108,11 +117,18 @@ export const MinisplitManualApp: React.FC = () => {
     setCompletedMap({});
   };
 
-  const openModule = (modId: string, anchorCode?: string) => {
+  const openModule = (modId: string, anchorCode?: string, customElementId?: string) => {
     setSelectedModuleId(modId);
     setActiveSection('modulos');
     setSearchQuery('');
     window.setTimeout(() => {
+      if (customElementId) {
+        const el = document.getElementById(customElementId);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
+      }
       if (anchorCode) {
         const el = document.getElementById(`subtema-${anchorCode.replace('.', '-')}`);
         if (el) {
@@ -172,6 +188,7 @@ export const MinisplitManualApp: React.FC = () => {
             {([
               ['programa', 'Programa'],
               ['modulos', 'Módulos'],
+              ['videos', 'Videos'],
               ['calendario', 'Calendario'],
               ['recursos', 'Recursos'],
             ] as const).map(([key, label]) => (
@@ -209,6 +226,7 @@ export const MinisplitManualApp: React.FC = () => {
           {([
             ['programa', 'Programa'],
             ['modulos', 'Módulos'],
+            ['videos', 'Videos'],
             ['calendario', 'Calendario'],
             ['recursos', 'Recursos'],
           ] as const).map(([key, label]) => (
@@ -439,14 +457,25 @@ export const MinisplitManualApp: React.FC = () => {
                           <span className="text-xs text-slate-500 tabular-nums">
                             {doneInMod}/{mod.subtopics.length} completados
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => openModule(mod.id)}
-                            className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-800 hover:text-[#0B243E] cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            Abrir módulo
-                            <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                          </button>
+                          <div className="flex items-center gap-3">
+                            {mod.number === 6 && (
+                              <button
+                                type="button"
+                                onClick={() => openModule(mod.id, undefined, 'banco-practicas')}
+                                className="text-xs font-medium text-slate-600 hover:text-[#0B243E] underline underline-offset-2 cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                Banco 1–2 Ton
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => openModule(mod.id)}
+                              className="inline-flex items-center gap-1.5 text-sm font-semibold text-sky-800 hover:text-[#0B243E] cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              Abrir módulo
+                              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          </div>
                         </div>
                       </div>
                     </article>
@@ -574,6 +603,35 @@ export const MinisplitManualApp: React.FC = () => {
                 <p className="text-sm sm:text-base text-slate-700 leading-relaxed max-w-[72ch]">
                   <strong className="text-[#0B243E]">Objetivo del módulo:</strong> {currentModule.objective}
                 </p>
+
+                {currentModule.number === 6 && (
+                  <div className="no-print flex flex-wrap items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document
+                          .getElementById('guia-paso-a-paso')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B243E] bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-sky-700" aria-hidden="true" />
+                      Guía ilustrada paso a paso
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        document
+                          .getElementById('banco-practicas')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0B243E] bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      <Wrench className="w-3.5 h-3.5 text-sky-700" aria-hidden="true" />
+                      Banco de prácticas (1–2 Ton)
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Module technical illustration */}
@@ -739,11 +797,49 @@ export const MinisplitManualApp: React.FC = () => {
                             </div>
                           </div>
                         )}
+                        {(() => {
+                          const linkedVideos = getVideosForSubtopic(sub.code);
+                          if (linkedVideos.length === 0) return null;
+                          return (
+                            <div className="no-print pt-3 border-t border-slate-200 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 font-semibold text-[#0B243E]">
+                                <Video className="w-3.5 h-3.5 text-sky-700" aria-hidden="true" />
+                                Video de apoyo:
+                              </span>
+                              {linkedVideos.map((vid) => (
+                                <button
+                                  key={vid.id}
+                                  type="button"
+                                  onClick={() => {
+                                    const el = document.getElementById(
+                                      `videos-modulo-${currentModule.number}`
+                                    );
+                                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                                  }}
+                                  className="text-sky-800 hover:text-[#0B243E] underline underline-offset-2 cursor-pointer"
+                                >
+                                  {vid.code} · {vid.title}
+                                </button>
+                              ))}
+                            </div>
+                          );
+                        })()}
                       </section>
                     );
                   })}
                 </div>
               </section>
+
+              {/* Module Illustrative Videos */}
+              <div className="no-print">
+                <ModuleVideosStrip
+                  moduleNumber={currentModule.number}
+                  videos={getVideosForModule(currentModule.number)}
+                />
+              </div>
+
+              {/* Module 6 Extra: Step-by-Step Illustrated Guide + 1-2 Ton Training Stand */}
+              {currentModule.number === 6 && <MinisplitInstallGuideSection />}
 
               {/* Practical Workshop & Evaluation */}
               <section className="rounded-xl border border-slate-200 bg-white p-6 space-y-6">
@@ -822,6 +918,63 @@ export const MinisplitManualApp: React.FC = () => {
               </div>
             </article>
           </div>
+        )}
+
+        {/* ==================== VISTA: VIDEOTECA DEL CURSO ==================== */}
+        {activeSection === 'videos' && (
+          <section className="space-y-6">
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium text-sky-800">
+                Material audiovisual de apoyo · {MANUAL_VIDEOS.length} referencias para los 6 módulos
+              </p>
+              <h1
+                style={{ fontFamily: '"Bricolage Grotesque", "Plus Jakarta Sans", sans-serif' }}
+                className="text-2xl sm:text-3xl font-bold text-[#0B243E]"
+              >
+                Videos ilustrativos y referencias por módulo
+              </h1>
+              <p className="text-sm text-slate-600 max-w-3xl">
+                Incluye videos directos listos para reproducir en clase (Módulo 5) y referencias guiadas de YouTube para reforzar cada procedimiento práctico. Todas las referencias aparecen también al final de cada módulo en el manual PDF.
+              </p>
+            </div>
+
+            <div className="no-print flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg overflow-x-auto w-fit max-w-full">
+              <button
+                type="button"
+                onClick={() => setVideoModuleFilter('all')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  videoModuleFilter === 'all'
+                    ? 'bg-[#0B243E] text-white'
+                    : 'text-slate-700 hover:bg-white/70'
+                }`}
+              >
+                Todos ({MANUAL_VIDEOS.length})
+              </button>
+              {COURSE_MODULES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setVideoModuleFilter(m.number)}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    videoModuleFilter === m.number
+                      ? 'bg-[#0B243E] text-white'
+                      : 'text-slate-700 hover:bg-white/70'
+                  }`}
+                >
+                  Módulo {m.number}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {(videoModuleFilter === 'all'
+                ? MANUAL_VIDEOS
+                : getVideosForModule(videoModuleFilter)
+              ).map((vid) => (
+                <ManualVideoCard key={vid.id} video={vid} />
+              ))}
+            </div>
+          </section>
         )}
 
         {/* ==================== VISTA: CALENDARIO 2027 ==================== */}
@@ -945,6 +1098,28 @@ export const MinisplitManualApp: React.FC = () => {
                   <p className="text-sm text-slate-700 leading-relaxed">{res.detail}</p>
                 </article>
               ))}
+            </div>
+
+            <div className="no-print rounded-xl border border-slate-200 bg-white p-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="space-y-1 max-w-2xl">
+                <h2
+                  style={{ fontFamily: '"Bricolage Grotesque", "Plus Jakarta Sans", sans-serif' }}
+                  className="text-lg font-bold text-[#0B243E]"
+                >
+                  Plano del banco móvil de prácticas (1 a 2 Toneladas)
+                </h2>
+                <p className="text-sm text-slate-600">
+                  Incluye medidas en centímetros, lista de materiales (PTR, triplay fenólico, ruedas con freno y centro de carga), herramientas, pasos de soldadura y reglas de seguridad para montar en el taller del plantel.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => openModule('modulo-6', undefined, 'banco-practicas')}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-[#0B243E] hover:bg-[#12385E] rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Wrench className="w-4 h-4" aria-hidden="true" />
+                Abrir planos y materiales
+              </button>
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-4">

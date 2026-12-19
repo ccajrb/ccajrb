@@ -5,6 +5,11 @@ import {
   COURSE_MODULES,
   type CourseModule,
 } from '../data/minisplitManualData';
+import { getVideosForModule } from '../data/minisplitVideos';
+import {
+  INSTALLATION_STEPS,
+  TRAINING_STAND_PLAN,
+} from '../data/minisplitInstallGuideData';
 
 const NAVY: [number, number, number] = [11, 36, 62];
 const SKY: [number, number, number] = [2, 132, 199];
@@ -485,6 +490,382 @@ async function renderModule(doc: jsPDF, mod: CourseModule): Promise<void> {
     doc.text(cLines, MARGIN + 2, y);
     y += cLines.length * 3.8 + 1.2;
   }
+
+  // Clickable video references block
+  const modVideos = getVideosForModule(mod.number);
+  if (modVideos.length > 0) {
+    y += 5;
+    ensureSpace(26);
+    doc.setFillColor(...SOFT_BG);
+    doc.setDrawColor(...BORDER);
+    doc.roundedRect(MARGIN, y, CONTENT_W, 9.5, 1.5, 1.5, 'FD');
+    doc.setTextColor(...NAVY);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.text(`Videos ilustrativos de referencia · Módulo ${mod.number}`, MARGIN + 4, y + 6.2);
+    y += 13.5;
+
+    for (const vid of modVideos) {
+      ensureSpace(22);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.7);
+      doc.setTextColor(...NAVY);
+      const vTitleLines = doc.splitTextToSize(
+        `${vid.code}  ${vid.title} (${vid.channel})`,
+        CONTENT_W
+      );
+      doc.text(vTitleLines, MARGIN, y);
+      y += vTitleLines.length * 3.9 + 1;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.9);
+      doc.setTextColor(...SLATE_MUTED);
+      doc.text(
+        `Subtemas: ${vid.subtopicCodes.join(', ')}  ·  ${vid.whenToWatch}`,
+        MARGIN,
+        y
+      );
+      y += 3.8;
+
+      doc.setTextColor(...SLATE_DARK);
+      const pLines = doc.splitTextToSize(vid.purpose, CONTENT_W);
+      doc.text(pLines, MARGIN, y);
+      y += pLines.length * 3.6 + 1;
+
+      doc.setTextColor(...SKY);
+      const linkLabel =
+        vid.linkKind === 'direct'
+          ? `Ver video directo: ${vid.url}`
+          : `Buscar en YouTube: ${vid.url}`;
+      const wrappedUrl = doc.splitTextToSize(linkLabel, CONTENT_W);
+      doc.textWithLink(wrappedUrl[0] || linkLabel, MARGIN, y, { url: vid.url });
+      if (wrappedUrl.length > 1) {
+        doc.setFontSize(7.2);
+        doc.text(wrappedUrl.slice(1), MARGIN, y + 3.2);
+        y += (wrappedUrl.length - 1) * 3.2;
+      }
+      y += 5.5;
+    }
+  }
+
+  if (mod.number === 6) {
+    await renderModule6IllustratedAppendices(doc);
+  }
+}
+
+async function renderModule6IllustratedAppendices(doc: jsPDF): Promise<void> {
+  // ===== ANEXO A: GUÍA ILUSTRADA PASO A PASO (6 etapas, 2 por página) =====
+  for (let i = 0; i < INSTALLATION_STEPS.length; i += 2) {
+    doc.addPage();
+    let y = addPageHeader(doc, 'Anexo M6 · Guía ilustrada paso a paso');
+
+    if (i === 0) {
+      doc.setTextColor(...SKY);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(8.5);
+      doc.text('ANEXO PRÁCTICO  ·  SECUENCIA DE MONTAJE', MARGIN, y + 1);
+      y += 6.5;
+
+      doc.setTextColor(...NAVY);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(14.5);
+      doc.text('Guía ilustrada paso a paso: instalación completa', MARGIN, y);
+      y += 5.5;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.6);
+      doc.setTextColor(...SLATE_MUTED);
+      doc.text(
+        'Sigue las 6 etapas en orden para garantizar hermeticidad, drenaje continuo y operación segura en equipos de 1 a 2 Ton.',
+        MARGIN,
+        y
+      );
+      y += 6;
+    }
+
+    const pair = INSTALLATION_STEPS.slice(i, i + 2);
+    for (const step of pair) {
+      const cardTop = y;
+      doc.setDrawColor(...BORDER);
+      doc.setFillColor(255, 255, 255);
+      doc.setLineWidth(0.3);
+
+      // Header bar for step
+      doc.setFillColor(...NAVY);
+      doc.rect(MARGIN, y, CONTENT_W, 7.5, 'F');
+      doc.setTextColor(255, 255, 255);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.text(`Paso ${step.stepNumber}. ${step.title}`, MARGIN + 3.5, y + 5.1);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.5);
+      doc.text(`${step.durationHint}  ·  Subtemas ${step.linkedSubtopics}`, PAGE_W - MARGIN - 3, y + 5.1, {
+        align: 'right',
+      });
+      y += 10;
+
+      // Embed illustration on the left, actions on the right (keeps 2 steps cleanly per Letter page)
+      const imgData = await loadImageAsDataUrl(step.image, 'image/jpeg');
+      const imgW = 78;
+      const imgH = imgData ? Math.min((imgData.height / imgData.width) * imgW, 46) : 44;
+      if (imgData) {
+        doc.addImage(imgData.dataUrl, 'JPEG', MARGIN + 2.5, y, imgW, imgH);
+        doc.setDrawColor(...BORDER);
+        doc.rect(MARGIN + 2.5, y, imgW, imgH);
+      }
+
+      const tx = MARGIN + imgW + 6.5;
+      const tw = CONTENT_W - imgW - 9;
+      let ty = y + 3;
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.8);
+      doc.setTextColor(...SKY);
+      doc.text('Qué hacer en este paso:', tx, ty);
+      ty += 4;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.8);
+      doc.setTextColor(...SLATE_DARK);
+      for (const act of step.actions) {
+        const lines = doc.splitTextToSize(`•  ${act}`, tw);
+        doc.text(lines, tx, ty);
+        ty += lines.length * 3.35 + 1.2;
+      }
+
+      const blockBottom = Math.max(y + imgH + 3, ty + 1.5);
+      y = blockBottom;
+
+      // Caption line
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(7.2);
+      doc.setTextColor(...SLATE_MUTED);
+      const capLines = doc.splitTextToSize(step.caption, CONTENT_W - 5);
+      doc.text(capLines, MARGIN + 2.5, y);
+      y += capLines.length * 3.1 + 2;
+
+      // Avoid mistake amber callout
+      const warnLines = doc.splitTextToSize(`Evita este error: ${step.avoidMistake}`, CONTENT_W - 10);
+      const warnH = warnLines.length * 3.4 + 4;
+      doc.setFillColor(...AMBER_BG);
+      doc.rect(MARGIN + 2.5, y, CONTENT_W - 5, warnH, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.6);
+      doc.setTextColor(...AMBER_TEXT);
+      doc.text(warnLines, MARGIN + 5, y + 3.8);
+      y += warnH + 3.5;
+
+      // Outer border
+      doc.setDrawColor(...BORDER);
+      doc.rect(MARGIN, cardTop, CONTENT_W, y - cardTop);
+      y += 6.5;
+    }
+  }
+
+  // ===== ANEXO B: BANCO / TABLERO MÓVIL DE PRÁCTICAS (1 A 2 TONELADAS) =====
+  doc.addPage();
+  let y = addPageHeader(doc, 'Anexo M6 · Banco de prácticas (1–2 Ton)');
+
+  doc.setTextColor(...SKY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('INFRAESTRUCTURA DE TALLER  ·  DISEÑO REUTILIZABLE', MARGIN, y + 1);
+  y += 6.5;
+
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  const standTitleLines = doc.splitTextToSize(TRAINING_STAND_PLAN.title, CONTENT_W);
+  doc.text(standTitleLines, MARGIN, y);
+  y += standTitleLines.length * 5.8 + 1.5;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...SLATE_DARK);
+  const summaryLines = doc.splitTextToSize(TRAINING_STAND_PLAN.summary, CONTENT_W);
+  doc.text(summaryLines, MARGIN, y);
+  y += summaryLines.length * 3.8 + 4;
+
+  // Isometric stand illustration + Specs side-by-side
+  const standImg = await loadImageAsDataUrl(TRAINING_STAND_PLAN.image, 'image/jpeg');
+  const isoW = 104;
+  const isoH = standImg ? Math.min((standImg.height / standImg.width) * isoW, 64) : 58;
+  if (standImg) {
+    doc.addImage(standImg.dataUrl, 'JPEG', MARGIN, y, isoW, isoH);
+    doc.setDrawColor(...BORDER);
+    doc.rect(MARGIN, y, isoW, isoH);
+  }
+
+  const sx = MARGIN + isoW + 5;
+  const sw = CONTENT_W - isoW - 5;
+  let sy = y;
+  doc.setFillColor(...SOFT_BG);
+  doc.setDrawColor(...BORDER);
+  doc.roundedRect(sx, sy, sw, isoH, 1.5, 1.5, 'FD');
+  sy += 5.5;
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.4);
+  doc.text('Especificaciones técnicas', sx + 3.5, sy);
+  sy += 4.8;
+
+  for (const sp of TRAINING_STAND_PLAN.specs) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.9);
+    doc.setTextColor(...SLATE_MUTED);
+    doc.text(sp.label, sx + 3.5, sy);
+    sy += 3;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.4);
+    doc.setTextColor(...SLATE_DARK);
+    const vLines = doc.splitTextToSize(sp.value, sw - 7);
+    doc.text(vLines, sx + 3.5, sy);
+    sy += vLines.length * 3.1 + 1.8;
+  }
+
+  y += isoH + 3.5;
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(7.2);
+  doc.setTextColor(...SLATE_MUTED);
+  const standCapLines = doc.splitTextToSize(TRAINING_STAND_PLAN.imageCaption, CONTENT_W);
+  doc.text(standCapLines, MARGIN, y);
+  y += standCapLines.length * 3.1 + 5;
+
+  // BOM Table
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('Lista de materiales (BOM)', MARGIN, y);
+  y += 4;
+
+  const colW = [48, 52, 22, CONTENT_W - 122];
+  const bomHeaders = ['Material', 'Especificación', 'Cant.', 'Función'];
+  doc.setFillColor(...NAVY);
+  doc.rect(MARGIN, y, CONTENT_W, 6.2, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.4);
+  let hx = MARGIN + 2;
+  bomHeaders.forEach((h, idx) => {
+    doc.text(h, hx, y + 4.2);
+    hx += colW[idx];
+  });
+  y += 6.2;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  TRAINING_STAND_PLAN.bom.forEach((row, idx) => {
+    const l0 = doc.splitTextToSize(row.item, colW[0] - 3);
+    const l1 = doc.splitTextToSize(row.spec, colW[1] - 3);
+    const l2 = doc.splitTextToSize(row.quantity, colW[2] - 3);
+    const l3 = doc.splitTextToSize(row.purpose, colW[3] - 3);
+    const linesMax = Math.max(l0.length, l1.length, l2.length, l3.length);
+    const rowH = Math.max(6, linesMax * 3.1 + 2.4);
+
+    if (y + rowH > FOOTER_Y - 12) {
+      doc.addPage();
+      y = addPageHeader(doc, 'Anexo M6 · Banco de prácticas (continuación)');
+    }
+    if (idx % 2 === 1) {
+      doc.setFillColor(...SOFT_BG);
+      doc.rect(MARGIN, y, CONTENT_W, rowH, 'F');
+    }
+    doc.setDrawColor(...BORDER);
+    doc.line(MARGIN, y + rowH, PAGE_W - MARGIN, y + rowH);
+    doc.setTextColor(...SLATE_DARK);
+    let cx = MARGIN + 2;
+    doc.setFont('helvetica', 'bold');
+    doc.text(l0, cx, y + 3.6);
+    cx += colW[0];
+    doc.setFont('helvetica', 'normal');
+    doc.text(l1, cx, y + 3.6);
+    cx += colW[1];
+    doc.text(l2, cx, y + 3.6);
+    cx += colW[2];
+    doc.text(l3, cx, y + 3.6);
+    y += rowH;
+  });
+
+  y += 4;
+  doc.setFont('helvetica', 'italic');
+  doc.setFontSize(7.4);
+  doc.setTextColor(...SLATE_MUTED);
+  const budLines = doc.splitTextToSize(TRAINING_STAND_PLAN.budgetNote, CONTENT_W);
+  doc.text(budLines, MARGIN, y);
+  y += budLines.length * 3.4 + 4;
+
+  // Next page for Tools, 7 Build Steps, and Safety Rules
+  if (y + 95 > FOOTER_Y - 8) {
+    doc.addPage();
+    y = addPageHeader(doc, 'Anexo M6 · Fabricación del banco de prácticas');
+  }
+
+  // Tools
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.text('Herramientas necesarias para fabricar el banco', MARGIN, y);
+  y += 4.5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(...SLATE_DARK);
+  for (const tool of TRAINING_STAND_PLAN.tools) {
+    const tl = doc.splitTextToSize(`•  ${tool}`, CONTENT_W - 4);
+    doc.text(tl, MARGIN + 2, y);
+    y += tl.length * 3.5 + 1;
+  }
+
+  y += 4;
+  doc.setTextColor(...NAVY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.8);
+  doc.text('Pasos de armado y soldadura (7 pasos)', MARGIN, y);
+  y += 5;
+
+  for (const bs of TRAINING_STAND_PLAN.buildSteps) {
+    const detailLines = doc.splitTextToSize(bs.detail, CONTENT_W - 8);
+    const needed = 6 + detailLines.length * 3.5;
+    if (y + needed > FOOTER_Y - 12) {
+      doc.addPage();
+      y = addPageHeader(doc, 'Anexo M6 · Fabricación del banco (continuación)');
+    }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.4);
+    doc.setTextColor(...NAVY);
+    doc.text(`${bs.step}. ${bs.title}`, MARGIN + 1, y);
+    y += 3.9;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...SLATE_DARK);
+    doc.text(detailLines, MARGIN + 5, y);
+    y += detailLines.length * 3.5 + 2.8;
+  }
+
+  // Safety rules box
+  y += 2;
+  const safetyEstH = 11 + TRAINING_STAND_PLAN.safetyRules.length * 6.5;
+  if (y + safetyEstH > FOOTER_Y - 10) {
+    doc.addPage();
+    y = addPageHeader(doc, 'Anexo M6 · Seguridad del banco de prácticas');
+  }
+  const boxTop = y;
+  doc.setFillColor(...AMBER_BG);
+  doc.rect(MARGIN, boxTop, CONTENT_W, 8, 'F');
+  doc.setTextColor(...AMBER_TEXT);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.8);
+  doc.text('Reglas de seguridad obligatorias para el banco móvil', MARGIN + 4, boxTop + 5.4);
+  y += 11.5;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  for (const rule of TRAINING_STAND_PLAN.safetyRules) {
+    const rl = doc.splitTextToSize(`•  ${rule}`, CONTENT_W - 10);
+    doc.text(rl, MARGIN + 4, y);
+    y += rl.length * 3.6 + 1.4;
+  }
+  doc.setDrawColor(217, 119, 6);
+  doc.setLineWidth(0.35);
+  doc.rect(MARGIN, boxTop, CONTENT_W, y - boxTop + 1.5);
 }
 
 export async function downloadSingleModulePdf(mod: CourseModule): Promise<void> {
