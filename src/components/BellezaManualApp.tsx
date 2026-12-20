@@ -30,6 +30,7 @@ import {
 } from '../data/bellezaManualData';
 import { BELLEZA_VIDEOS, getBellezaVideosForModule, getBellezaVideosForSubtopic } from '../data/bellezaVideos';
 import { BellezaInteractiveLabs } from './BellezaInteractiveLabs';
+import { BellezaClassDiagram } from './BellezaClassDiagrams';
 import { exportBellezaManualPdf, exportBellezaModulePdf } from '../utils/bellezaManualPdf';
 
 type TabId = 'programa' | 'modulos' | 'videos' | 'calendario' | 'perfil';
@@ -597,6 +598,24 @@ export const BellezaManualApp: React.FC = () => {
                       </div>
 
                       <p className="text-sm text-[#4A3844] leading-relaxed">{sub.summary}</p>
+
+                      {sub.image ? (
+                        <figure className="rounded-xl border border-[#E5D8D5] bg-[#FCF9F7] overflow-hidden">
+                          <img
+                            src={sub.image}
+                            alt={sub.imageAlt || sub.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full aspect-[16/9] object-cover"
+                          />
+                          {sub.imageCaption && (
+                            <figcaption className="px-4 py-2.5 text-xs text-[#6B5662] border-t border-[#EFE5E2] bg-white">
+                              {sub.imageCaption}
+                            </figcaption>
+                          )}
+                        </figure>
+                      ) : (
+                        <BellezaClassDiagram subtopicCode={sub.code} />
+                      )}
 
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                         <div>

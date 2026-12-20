@@ -415,6 +415,31 @@ async function renderModule(doc: jsPDF, mod: BellezaModule) {
     doc.text(sumLines, MARGIN, y);
     y += sumLines.length * 3.6 + 3;
 
+    if (sub.image) {
+      const subImg = await imageToDataUrl(sub.image, 1050);
+      if (subImg) {
+        const imgW = Math.min(CONTENT_W, 152);
+        const imgH = Math.min(76, (subImg.h / subImg.w) * imgW);
+        const xImg = MARGIN + (CONTENT_W - imgW) / 2;
+        const capLines = sub.imageCaption
+          ? doc.splitTextToSize(pdfSafe(sub.imageCaption), CONTENT_W)
+          : [];
+        ensureSpace(imgH + capLines.length * 3.2 + 7);
+        doc.setDrawColor(...BORDER);
+        doc.setLineWidth(0.3);
+        doc.rect(xImg, y, imgW, imgH);
+        doc.addImage(subImg.dataUrl, subImg.format, xImg, y, imgW, imgH);
+        y += imgH + 3.5;
+        if (capLines.length > 0) {
+          doc.setFont('helvetica', 'italic');
+          doc.setFontSize(7.1);
+          doc.setTextColor(...TEXT_MUTED);
+          doc.text(capLines, MARGIN, y);
+          y += capLines.length * 3.2 + 2.5;
+        }
+      }
+    }
+
     if (sub.keyPoints.length > 0) {
       ensureSpace(10);
       doc.setFont('helvetica', 'bold');

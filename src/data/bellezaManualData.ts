@@ -5,6 +5,12 @@ import imgMod3 from '../assets/images/belleza_mod3_cejas_pestanas_1797736221381.
 import imgMod4 from '../assets/images/belleza_mod4_unas_v2_1797736242516.jpg';
 import imgMod5 from '../assets/images/belleza_mod5_peluqueria_1797736224313.jpg';
 import imgMod6 from '../assets/images/belleza_mod6_colorimetria_1797736221763.jpg';
+import imgClaseSkincare from '../assets/images/belleza_clase_skincare_prep_1797785179007.jpg';
+import imgClaseTendencias from '../assets/images/belleza_clase_tendencias_ojos_v2_1797785200001.jpg';
+import imgClasePestanas from '../assets/images/belleza_clase_pestanas_pasos_v2_1797785200002.jpg';
+import imgClaseUnas from '../assets/images/belleza_clase_unas_estructura_1797785180520.jpg';
+import imgClaseCortes from '../assets/images/belleza_clase_cortes_guia_v2_1797785200003.jpg';
+import imgClaseMechas from '../assets/images/belleza_clase_mechas_tecnicas_1797785182424.jpg';
 
 export interface BellezaTableData {
   caption: string;
@@ -26,6 +32,9 @@ export interface BellezaSubtopic {
   steps: string[];
   materials: string[];
   hygieneNote?: string;
+  image?: string;
+  imageAlt?: string;
+  imageCaption?: string;
   table?: BellezaTableData;
 }
 
@@ -197,6 +206,9 @@ export const BELLEZA_MODULES: BellezaModule[] = [
       {
         code: '1.2',
         title: 'Cuidado facial básico: limpieza, hidratación y nutrición',
+        image: imgClaseSkincare,
+        imageAlt: 'Secuencia ilustrada de 6 pasos: desmaquillar, limpiar, tónico, sérum, hidratante y primer con protector solar SPF',
+        imageCaption: 'Figura 1.2 · Orden profesional de aplicación facial (de la textura más ligera a la más densa): desmaquillante, limpieza, tónico, sérum, hidratante, primer y SPF.',
         weekLabel: 'Semana 2',
         dateRange: '8 – 11 feb 2027',
         sessionHours: 8,
@@ -322,6 +334,9 @@ export const BELLEZA_MODULES: BellezaModule[] = [
       {
         code: '2.2',
         title: 'Maquillaje de día y de noche',
+        image: imgClaseTendencias,
+        imageAlt: 'Comparativa ilustrada de cuatro looks de ojos y labios: Día Natural, Noche Social, Latte Makeup y Eyeliner Flotante',
+        imageCaption: 'Figura 2.2 · Comparativa visual de acabados de ojos y labios: Día Natural, Noche Social, Latte Makeup y Eyeliner Flotante.',
         weekLabel: 'Semana 5',
         dateRange: '1 – 4 mar 2027',
         sessionHours: 8,
@@ -483,6 +498,9 @@ export const BELLEZA_MODULES: BellezaModule[] = [
       {
         code: '3.3',
         title: 'Colocación de pestañas: en tira, pelo a pelo, rizado y tinte',
+        image: imgClasePestanas,
+        imageAlt: 'Guía ilustrada paso a paso de pestaña en tira, extensión pelo a pelo a 1 mm del párpado y lash lift con tinte en molde de silicón',
+        imageCaption: 'Figura 3.2 · Referencia técnica ocular: recorte y colocación de pestaña en tira, aislamiento pelo a pelo (1 mm libre) y lash lift con tinte.',
         weekLabel: 'Semana 10',
         dateRange: '5 – 8 abr 2027',
         sessionHours: 8,
@@ -630,6 +648,9 @@ export const BELLEZA_MODULES: BellezaModule[] = [
       {
         code: '4.4',
         title: 'Uñas acrílicas, de gel, esculpidas y Nail Art',
+        image: imgClaseUnas,
+        imageAlt: 'Diagrama lateral de uña esculpida (cutícula, ápice, curva C, borde libre) y 4 pasos: preparar, base y gel, lámpara LED 60 s y nail art',
+        imageCaption: 'Figura 4.2 · Estructura lateral de la uña esculpida (cutícula, ápice, curva C y borde libre) y secuencia de preparación, gel, curado LED y nail art.',
         weekLabel: 'Semana 14',
         dateRange: '3 – 6 may 2027',
         sessionHours: 8,
@@ -717,6 +738,9 @@ export const BELLEZA_MODULES: BellezaModule[] = [
       {
         code: '5.2a',
         title: 'Cortes clásicos para mujer: capas, bob y pixie',
+        image: imgClaseCortes,
+        imageAlt: 'Diagrama de ángulos de elevación en corte (0° recto, 45° graduado, 90° capas, 180° mariposa) y referencia de degradado fade del #0 al #2',
+        imageCaption: 'Figura 5.2 · Ángulos fundamentales de elevación en peluquería (0°, 45°, 90° y 180°) y referencia de progresión para degradado (fade).',
         weekLabel: 'Semana 16',
         dateRange: '17 – 20 may 2027',
         sessionHours: 8,
@@ -921,6 +945,9 @@ export const BELLEZA_MODULES: BellezaModule[] = [
       {
         code: '6.2b',
         title: 'Técnicas de mechas: balayage, babylights, shatush, foilyage y fantasía',
+        image: imgClaseMechas,
+        imageAlt: 'Comparativa ilustrada de cuatro técnicas modernas de mechas: Balayage, Babylights, Shatush y Foilyage',
+        imageCaption: 'Figura 6.2 · Distribución visual de aclaración en cabello largo: balayage a mano alzada, babylights finas, shatush difuminado y foilyage en aluminio.',
         weekLabel: 'Semana 22',
         dateRange: '28 jun – 1 jul 2027',
         sessionHours: 8,

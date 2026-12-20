@@ -9,6 +9,7 @@ export default [
       'dist-rvoe/**/*',
       'dist-minisplit/**/*',
       'dist-belleza/**/*',
+      'dist-reparacion-pc/**/*',
       'node_modules/**/*',
       'src/**/*',
     ],

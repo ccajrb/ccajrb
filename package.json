@@ -12,8 +12,9 @@
     "build:rvoe": "vite build --config vite.rvoe.config.ts",
     "build:minisplit": "vite build --config vite.minisplit.config.ts",
     "build:belleza": "vite build --config vite.belleza.config.ts",
+    "build:reparacion-pc": "vite build --config vite.reparacion-pc.config.ts",
     "preview": "vite preview",
-    "clean": "rm -rf dist dist-campanas dist-admin dist-rvoe dist-minisplit dist-belleza server.js",
+    "clean": "rm -rf dist dist-campanas dist-admin dist-rvoe dist-minisplit dist-belleza dist-reparacion-pc server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
