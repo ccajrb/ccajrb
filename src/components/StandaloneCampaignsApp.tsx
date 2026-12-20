@@ -2,6 +2,7 @@ import React, { Component, useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   ArrowLeft,
+  BookOpen,
   Building2,
   Cloud,
   LogOut,
@@ -36,6 +37,7 @@ import {
   type SecondaryStoreState,
 } from '../utils/secundariasProspects';
 import { CampanasAuthGate } from './CampanasAuthGate';
+import { CampanasTrainingGuide } from './CampanasTrainingGuide';
 import { CampanasUsersModal } from './CampanasUsersModal';
 import { PhonePhotoDropView } from './PhonePhotoDropView';
 import { SecundariasCampaignModule } from './SecundariasCampaignModule';
@@ -87,7 +89,7 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
   const [deskConfig, setDeskConfig] = useState<PublicDeskConfig | null>(null);
 
   const [campusId, setCampusId] = useState<CampusId>('saltillo');
-  const [activeTab, setActiveTab] = useState<'general' | 'secundarias'>('secundarias');
+  const [activeTab, setActiveTab] = useState<'general' | 'secundarias' | 'guia'>('secundarias');
   const [usersModalOpen, setUsersModalOpen] = useState<boolean>(false);
   const [cloudLoading, setCloudLoading] = useState<boolean>(false);
   const [cloudSyncMsg, setCloudSyncMsg] = useState<string>('');
@@ -396,6 +398,18 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
               <MessageCircle className="w-3.5 h-3.5" />
               <span>Campaña General WhatsApp</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('guia')}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === 'guia'
+                  ? 'bg-[#0B243E] text-white shadow-sm'
+                  : 'text-slate-700 hover:text-slate-950'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5" />
+              <span>Guía paso a paso</span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
@@ -468,8 +482,19 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
               }
             }}
           />
-        ) : (
+        ) : activeTab === 'general' ? (
           <WhatsAppCampaignModule campus={campus} localOnlyMode />
+        ) : (
+          <CampanasTrainingGuide
+            onOpenSecundarias={() => {
+              setActiveTab('secundarias');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenGeneral={() => {
+              setActiveTab('general');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
         )}
       </main>
 

@@ -8,6 +8,7 @@ export default [
       'dist-admin/**/*',
       'dist-rvoe/**/*',
       'dist-minisplit/**/*',
+      'dist-belleza/**/*',
       'node_modules/**/*',
       'src/**/*',
     ],
