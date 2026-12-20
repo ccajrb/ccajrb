@@ -10,7 +10,7 @@ import {
   TOTAL_PC_SESSIONS,
   TOTAL_PC_SUBTOPICS,
 } from '../data/reparacionPcData';
-import { getPcVideosForModule } from '../data/reparacionPcVideos';
+import { getPcVideosForModule, getPcVideosForSubtopic } from '../data/reparacionPcVideos';
 
 const SLATE: [number, number, number] = [20, 35, 46];
 const TEAL: [number, number, number] = [15, 118, 110];
@@ -435,6 +435,41 @@ async function renderModule(doc: jsPDF, mod: PcModule) {
       doc.setTextColor(...AMBER);
       doc.text(nl, MARGIN + 3, y + 3.6);
       y += bh + 2;
+    }
+
+    if (sub.image) {
+      const sImg = await imageToDataUrl(sub.image, 960);
+      if (sImg) {
+        const sImgW = Math.min(130, CONTENT_W);
+        const sImgH = Math.min(62, (sImg.h / sImg.w) * sImgW);
+        ensureSpace(sImgH + 9);
+        doc.setDrawColor(...BORDER);
+        doc.rect(MARGIN, y, sImgW, sImgH);
+        doc.addImage(sImg.dataUrl, sImg.format, MARGIN, y, sImgW, sImgH);
+        y += sImgH + 3.2;
+        if (sub.imageCaption) {
+          doc.setFont('helvetica', 'italic');
+          doc.setFontSize(6.9);
+          doc.setTextColor(...TEXT_MUTED);
+          const sCap = doc.splitTextToSize(pdfSafe(sub.imageCaption), CONTENT_W);
+          doc.text(sCap, MARGIN, y);
+          y += sCap.length * 3 + 1.5;
+        }
+      }
+    }
+
+    const subVideos = getPcVideosForSubtopic(sub.code);
+    if (subVideos.length > 0) {
+      for (const v of subVideos) {
+        ensureSpace(7);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.2);
+        doc.setTextColor(...TEAL);
+        const vLabel = pdfSafe(`Video ${v.code} (${v.durationHint}): ${v.title}`);
+        const clipped = doc.splitTextToSize(vLabel, CONTENT_W - 2)[0] || vLabel;
+        doc.textWithLink(clipped, MARGIN + 1, y + 2.5, { url: v.url });
+        y += 4.6;
+      }
     }
     y += 3;
   }

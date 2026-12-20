@@ -5,6 +5,12 @@ import imgPcMod3 from '../assets/images/pc_mod3_bios_so_1797787474625.jpg';
 import imgPcMod4 from '../assets/images/pc_mod4_diagnostico_1797787474308.jpg';
 import imgPcMod5 from '../assets/images/pc_mod5_redes_seguridad_1797787475849.jpg';
 import imgPcMod6 from '../assets/images/pc_mod6_electronica_taller_v3_1797787520003.jpg';
+import imgFotoCpu from '../assets/images/pc_foto_intel_amd_1797790477358.jpg';
+import imgFotoPanel from '../assets/images/pc_foto_panel_frontal_1797790475759.jpg';
+import imgFotoNvme from '../assets/images/pc_foto_nvme_m2_1797790475832.jpg';
+import imgFotoTester from '../assets/images/pc_foto_tester_atx_1797790476206.jpg';
+import imgFotoUsbWin from '../assets/images/pc_foto_usb_windows_1797790476646.jpg';
+import imgFotoGpu from '../assets/images/pc_foto_gpu_mantenimiento_1797790476810.jpg';
 
 export interface PcExercise {
   code: string;
@@ -26,6 +32,9 @@ export interface PcSubtopic {
   keyPoints: string[];
   steps: string[];
   safetyNote?: string;
+  image?: string;
+  imageAlt?: string;
+  imageCaption?: string;
 }
 
 export interface PcModule {
@@ -155,6 +164,9 @@ export const PC_MODULES: PcModule[] = [
         dateRange: '4 – 8 feb 2027',
         objective: 'Seleccionar y usar correctamente cada herramienta de banco de trabajo sin dañar tornillos, pistas ni componentes.',
         summary: 'El kit del técnico evita improvisaciones y reduce accidentes. Cada herramienta tiene una aplicación específica.',
+        image: imgPcMod4,
+        imageAlt: 'Kit de herramientas de banco: multímetro digital, pulsera antiestática, destornilladores, pasta térmica y tester ATX',
+        imageCaption: 'Foto técnica 1.2 · Herramientas esenciales del banco de trabajo para diagnóstico, limpieza y ensamble.',
         keyPoints: [
           'Destornilladores Phillips PH0/PH1/PH2 imantados (uso cuidadoso), pinzas de precisión y espátulas plásticas.',
           'Pulsera/tapete antiestático (ESD), brochas suaves, aire comprimido/sopladora y alcohol isopropílico (99%).',
@@ -257,6 +269,9 @@ export const PC_MODULES: PcModule[] = [
         dateRange: '17 – 18 feb 2027',
         objective: 'Instalar un procesador Intel (socket LGA) alineando la muesca y triángulo guía sin doblar los pines del socket.',
         summary: 'En Intel los pines delicados viven dentro de la placa madre. Nunca ejercer presión ni deslizar el procesador antes de confirmar la orientación.',
+        image: imgFotoCpu,
+        imageAlt: 'Instalación de procesador en socket sobre mesa antiestática con pasta térmica y disipador en taller de PC',
+        imageCaption: 'Foto técnica 2.2 · Colocación alineada del procesador en el socket y preparación para pasta térmica.',
         keyPoints: [
           'Alinear el triángulo dorado de la esquina del CPU con la marca del socket.',
           'Bajar la tapa metálica y asegurar la palanca suavemente.',
@@ -294,6 +309,9 @@ export const PC_MODULES: PcModule[] = [
         dateRange: '24 – 25 feb 2027',
         objective: 'Conectar sin errores POWER SW, RESET SW, POWER LED (+/-), HDD LED (+/-), USB y Audio frontal.',
         summary: 'El panel frontal es el paso que más errores genera en alumnos principiantes. Leer la serigrafía JFP1/F_PANEL y el manual asegura encendido al primer intento.',
+        image: imgFotoPanel,
+        imageAlt: 'Conexión de cables pequeños del panel frontal POWER SW, RESET SW y LEDs en el bloque F_PANEL de una tarjeta madre',
+        imageCaption: 'Foto técnica 2.4 · Identificación de conectores y polaridad en los pines del panel frontal (F_PANEL / JFP1).',
         keyPoints: [
           'POWER SW y RESET SW no tienen polaridad (son pulsadores).',
           'POWER LED y HDD LED sí respetan polaridad (+ y −).',
@@ -497,6 +515,9 @@ export const PC_MODULES: PcModule[] = [
         dateRange: '17 mar 2027',
         objective: 'Montar correctamente un SSD M.2 NVMe en su separador (standoff) y verificar su detección en BIOS.',
         summary: 'Insertar el módulo en ángulo de 20–30°, bajar suavemente y atornillar sin arquear el PCB evita fisuras en los pines.',
+        image: imgFotoNvme,
+        imageAlt: 'Instalación de unidad de estado sólido SSD M.2 NVMe en la ranura de la tarjeta madre con ángulo de inserción',
+        imageCaption: 'Foto técnica 4.2 · Inserción en ángulo de un SSD M.2 NVMe antes de fijarlo en el separador.',
         keyPoints: [
           'Verificar compatibilidad de tamaño (2280 es el estándar más común).',
           'Nunca atornillar directo a la placa sin separador.',
@@ -567,6 +588,9 @@ export const PC_MODULES: PcModule[] = [
         dateRange: '25 mar 2027',
         objective: 'Conectar una fuente ATX al tester digital y diagnosticar si los voltajes (+12 V, +5 V, +3.3 V y PG) están en rango seguro.',
         summary: 'El tester digital detecta en segundos fuentes defectuosas que encienden el ventilador pero no entregan voltaje estable.',
+        image: imgFotoTester,
+        imageAlt: 'Fuente de poder ATX conectada a un tester digital con pantalla LCD mostrando voltajes +12V, +5V y +3.3V',
+        imageCaption: 'Foto técnica 4.6 · Verificación de voltajes y tiempo Power Good (PG) en tester digital ATX.',
         keyPoints: [
           'Conectar primero el conector principal de 24 pines y luego el de CPU (4/8 pines) o Molex/SATA.',
           'Valor Power Good (PG) saludable: entre 100 ms y 500 ms.',
@@ -724,6 +748,9 @@ export const PC_MODULES: PcModule[] = [
         dateRange: '12 – 15 abr 2027',
         objective: 'Ejecutar la instalación limpia desde cero identificando diferencias de requisitos (TPM 2.0, Secure Boot, UEFI/Legacy) entre versiones.',
         summary: 'Aunque Windows 7 y 8.1 están fuera de soporte, un técnico sigue encontrándolos en equipos antiguos o sistemas heredados de empresas.',
+        image: imgFotoUsbWin,
+        imageAlt: 'Memoria USB booteable conectada a computadora durante la pantalla de instalación limpia de Windows',
+        imageCaption: 'Foto técnica 6.1 · Arranque desde USB booteable para ejecutar una instalación limpia de Windows.',
         keyPoints: [
           'Windows 7/8.1: ideales para práctica en equipos antiguos o máquina virtual (sin exponer a internet).',
           'Windows 10/11: requisitos de RAM, TPM 2.0, Secure Boot y cuenta local vs Microsoft.',
@@ -1190,6 +1217,9 @@ export const PC_MODULES: PcModule[] = [
         dateRange: '16 – 17 jun 2027',
         objective: 'Desmontar el disipador de una tarjeta de video dedicada, limpiar aletas, renovar pasta térmica y validar temperaturas bajo carga.',
         summary: 'Una GPU con pasta seca pierde rendimiento (thermal throttling) y eleva el ruido de los ventiladores.',
+        image: imgFotoGpu,
+        imageAlt: 'Tarjeta de video dedicada abierta sobre tapete antiestático durante limpieza de disipador y renovación de pasta térmica',
+        imageCaption: 'Foto técnica 10.3 · Limpieza de polvo y renovación de pasta térmica en una tarjeta de video dedicada.',
         keyPoints: [
           'Retirar tornillos de la placa trasera cuidando no rasgar cables de ventilador o RGB.',
           'No reemplazar thermal pads si están intactos; si se cambian, respetar el grosor exacto en mm.',

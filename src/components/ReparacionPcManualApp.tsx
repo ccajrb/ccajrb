@@ -30,8 +30,9 @@ import {
   TOTAL_PC_SESSIONS,
   TOTAL_PC_SUBTOPICS,
 } from '../data/reparacionPcData';
-import { PC_VIDEOS, getPcVideosForModule } from '../data/reparacionPcVideos';
+import { PC_VIDEOS, getPcVideosForModule, getPcVideosForSubtopic } from '../data/reparacionPcVideos';
 import { ReparacionPcDiagram } from './ReparacionPcDiagrams';
+import { ReparacionPcTopicVisual } from './ReparacionPcTopicVisuals';
 import { exportReparacionPcManualPdf, exportReparacionPcModulePdf } from '../utils/reparacionPcPdf';
 
 type TabId = 'programa' | 'modulos' | 'ejercicios' | 'videos' | 'calendario';
@@ -596,6 +597,7 @@ export const ReparacionPcManualApp: React.FC = () => {
             <div className="space-y-4">
               {activeModule.subtopics.map((sub) => {
                 const done = doneIds.includes(sub.code);
+                const subVideos = getPcVideosForSubtopic(sub.code);
                 return (
                   <article key={sub.code} className="rounded-xl border border-[#D4DCDE] bg-white overflow-hidden">
                     <div className="px-5 py-4 bg-[#F7F9F9] border-b border-[#E5EAEB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -628,6 +630,23 @@ export const ReparacionPcManualApp: React.FC = () => {
                         <p className="text-sm text-[#14232E] mt-0.5 font-medium">{sub.objective}</p>
                       </div>
                       <p className="text-sm text-[#3C505A] leading-relaxed">{sub.summary}</p>
+                      {sub.image ? (
+                        <figure className="rounded-xl overflow-hidden border border-[#D4DCDE] bg-[#F5F6F4]">
+                          <img
+                            src={sub.image}
+                            alt={sub.imageAlt || sub.title}
+                            referrerPolicy="no-referrer"
+                            className="w-full aspect-[16/9] object-cover"
+                          />
+                          {sub.imageCaption && (
+                            <figcaption className="px-3.5 py-2 text-xs text-[#4C6069] border-t border-[#E5EAEB] bg-white">
+                              {sub.imageCaption}
+                            </figcaption>
+                          )}
+                        </figure>
+                      ) : (
+                        <ReparacionPcTopicVisual subtopicCode={sub.code} title={sub.title} />
+                      )}
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                         <ul className="space-y-1.5 text-sm text-[#3C505A]">
                           {sub.keyPoints.map((kp) => (
@@ -655,6 +674,37 @@ export const ReparacionPcManualApp: React.FC = () => {
                             <span className="font-semibold">Seguridad: </span>
                             {sub.safetyNote}
                           </p>
+                        </div>
+                      )}
+                      {subVideos.length > 0 && (
+                        <div className="pt-3 border-t border-[#E8EEEF] space-y-2 print:hidden">
+                          <p className="font-mono text-[10px] uppercase tracking-wider text-[#0F766E] font-semibold">
+                            Video recomendado para este tema
+                          </p>
+                          <div className="grid grid-cols-1 gap-2">
+                            {subVideos.map((v) => (
+                              <a
+                                key={v.id}
+                                href={v.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center justify-between gap-3 rounded-lg border border-[#D4DCDE] bg-[#F7F9F9] hover:border-[#0F766E] hover:bg-[#EBF4F3] px-3.5 py-2.5 transition-colors group"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <PlayCircle className="w-5 h-5 text-[#0F766E] shrink-0" />
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-medium text-[#14232E] group-hover:text-[#0F766E] truncate">
+                                      {v.title}
+                                    </p>
+                                    <p className="text-xs text-[#5C707A] truncate">
+                                      {v.code} · {v.durationHint} · {v.purpose}
+                                    </p>
+                                  </div>
+                                </div>
+                                <ExternalLink className="w-4 h-4 text-[#5C707A] group-hover:text-[#0F766E] shrink-0" />
+                              </a>
+                            ))}
+                          </div>
                         </div>
                       )}
                     </div>
