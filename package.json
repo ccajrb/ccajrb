@@ -13,8 +13,9 @@
     "build:minisplit": "vite build --config vite.minisplit.config.ts",
     "build:belleza": "vite build --config vite.belleza.config.ts",
     "build:reparacion-pc": "vite build --config vite.reparacion-pc.config.ts",
+    "build:cobranza": "vite build --config vite.cobranza.config.ts",
     "preview": "vite preview",
-    "clean": "rm -rf dist dist-campanas dist-admin dist-rvoe dist-minisplit dist-belleza dist-reparacion-pc server.js",
+    "clean": "rm -rf dist dist-campanas dist-admin dist-rvoe dist-minisplit dist-belleza dist-reparacion-pc dist-cobranza server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {

@@ -1593,6 +1593,16 @@ async function startServer() {
         next(err);
       }
     });
+    app.get(['/cobranza', '/cobranza/'], async (req: Request, res: Response, next) => {
+      try {
+        const htmlPath = path.resolve(process.cwd(), 'cobranza.html');
+        const template = fs.readFileSync(htmlPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');

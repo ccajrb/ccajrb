@@ -10,6 +10,7 @@ export default [
       'dist-minisplit/**/*',
       'dist-belleza/**/*',
       'dist-reparacion-pc/**/*',
+      'dist-cobranza/**/*',
       'node_modules/**/*',
       'src/**/*',
     ],
