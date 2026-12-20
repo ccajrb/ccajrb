@@ -520,6 +520,121 @@ async function renderModule(doc: jsPDF, mod: PcModule) {
     y += 12;
   }
 
+  if (mod.number === 3) {
+    ensureSpace(46);
+    doc.setFillColor(...SLATE);
+    doc.rect(MARGIN, y, CONTENT_W, 6.4, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(255, 255, 255);
+    doc.text(pdfSafe('ANEXO M3 | TECLAS BIOS/UEFI, BOOT MENU Y LEDs EZ DEBUG'), MARGIN + 2.5, y + 4.4);
+    y += 8.2;
+    const biosRows = [
+      ['Asus / Gigabyte / MSI / ASRock', 'Supr (Del) / F2', 'F8 / F12 / F11 / F11', 'F7 cambia EZ / Advanced Mode'],
+      ['HP (Desktop / Laptop)', 'F10 (o Esc -> F10)', 'F9 (o Esc -> F9)', 'F2 abre diagnostico UEFI'],
+      ['Dell / Lenovo', 'F2 (o Fn+F2 / F1)', 'F12 (o Fn+F12)', 'Shift + Reiniciar -> UEFI Firmware'],
+      ['Acer / Toshiba / Samsung', 'F2', 'F12 / F12 / F10', 'Desactivar Fast Boot si no lee USB'],
+    ];
+    biosRows.forEach((r) => {
+      ensureSpace(6);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.1);
+      doc.setTextColor(...SLATE);
+      doc.text(pdfSafe(r[0]), MARGIN + 1.5, y + 3.2);
+      doc.setTextColor(...TEAL);
+      doc.text(pdfSafe(`BIOS: ${r[1]}`), MARGIN + 60, y + 3.2);
+      doc.setTextColor(...TEXT_DARK);
+      doc.setFont('helvetica', 'normal');
+      doc.text(pdfSafe(`Boot: ${r[2]} | ${r[3]}`), MARGIN + 96, y + 3.2);
+      doc.setDrawColor(...BORDER);
+      doc.line(MARGIN, y + 4.6, PAGE_W - MARGIN, y + 4.6);
+      y += 5;
+    });
+    y += 2;
+    const debugLine = doc.splitTextToSize(
+      pdfSafe('LEDs EZ Debug (POST): CPU (Rojo) = energia/pines CPU | DRAM (Ambar) = RAM mal asentada | VGA (Blanco) = GPU/HDMI | BOOT (Verde) = sin disco con SO. Ajustes clave: UEFI (sin CSM), TPM 2.0, Secure Boot, AHCI, Virtualizacion (VT-x/SVM).'),
+      CONTENT_W - 4
+    );
+    ensureSpace(debugLine.length * 3.4 + 4);
+    doc.setFillColor(254, 243, 199);
+    doc.roundedRect(MARGIN, y, CONTENT_W, debugLine.length * 3.4 + 3, 1.5, 1.5, 'F');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.2);
+    doc.setTextColor(...AMBER);
+    doc.text(debugLine, MARGIN + 2.5, y + 3.6);
+    y += debugLine.length * 3.4 + 6;
+  }
+
+  if (mod.number === 5) {
+    ensureSpace(32);
+    doc.setFillColor(...SLATE);
+    doc.rect(MARGIN, y, CONTENT_W, 6.4, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(255, 255, 255);
+    doc.text(pdfSafe('ANEXO M5 | COMPARATIVA MBR vs GPT Y KIT USB VENTOY (64 GB)'), MARGIN + 2.5, y + 4.4);
+    y += 8.6;
+    const m5Lines = [
+      'MBR (Legacy BIOS): Maximo 2 TB por disco, max. 4 particiones primarias, NO compatible con Windows 11 ni Secure Boot.',
+      'GPT (UEFI moderno): Hasta 9.4 ZB, hasta 128 particiones en Windows, copia redundante de tabla, REQUERIDO para Windows 11.',
+      'Herramientas: Ventoy (USB multiboot con multiples ISOs) | Rufus (Windows To Go / casos especiales) | Media Creation Tool (ISO oficial).',
+      'Kit recomendado Ventoy: Windows 11 x64 + Windows 10 x64 + Ubuntu Live (rescate) + Hiren\'s BootCD PE + carpeta /Drivers_Base/.',
+    ];
+    m5Lines.forEach((line) => {
+      const sp = doc.splitTextToSize(pdfSafe(`- ${line}`), CONTENT_W - 4);
+      ensureSpace(sp.length * 3.4 + 1.5);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.4);
+      doc.setTextColor(...TEXT_DARK);
+      doc.text(sp, MARGIN + 2, y);
+      y += sp.length * 3.4 + 1.3;
+    });
+    y += 3;
+  }
+
+  if (mod.number === 6) {
+    ensureSpace(55);
+    doc.setFillColor(...SLATE);
+    doc.rect(MARGIN, y, CONTENT_W, 6.4, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(255, 255, 255);
+    doc.text(pdfSafe('ANEXO M6 | GUIA RAPIDA: INSTALACION LIMPIA WINDOWS, ERRORES Y SHIFT+F10'), MARGIN + 2.5, y + 4.4);
+    y += 8.6;
+    const phases = [
+      '1. Pre-auditoria y respaldo: C:\\Users, edicion exacta (Home/Pro), clave OEM y drivers Red + Intel VMD/IRST.',
+      '2. BIOS/UEFI: Modo UEFI (sin CSM), TPM 2.0, Secure Boot, fecha/hora y Fast Boot desactivado si no lee USB.',
+      '3. Arranque USB: Boot Menu temporal (F8/F9/F11/F12) -> Ventoy -> Espanol (Mexico) / Teclado Latinoamerica.',
+      '4. Clave y tipo: "No tengo clave de producto" (si hay licencia OEM) -> Instalacion Personalizada (avanzado).',
+      '5. Particiones: Confirmar disco correcto, borrar particiones viejas de practica hasta Espacio sin asignar.',
+      '6. Primer reinicio: RETIRAR la memoria USB en el conteo de 10 s para evitar bucle de reinstalacion.',
+      '7. OOBE: Privacidad minima; si no hay red en Win 11 usar Shift + F10 -> OOBE\\BYPASSNRO.',
+      '8. Post-instalacion: Windows Update, drivers (Chipset -> Red -> Video -> Audio), D:\\DATOS y Ninite.',
+    ];
+    phases.forEach((p) => {
+      const sp = doc.splitTextToSize(pdfSafe(p), CONTENT_W - 4);
+      ensureSpace(sp.length * 3.3 + 1.2);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.25);
+      doc.setTextColor(...TEXT_DARK);
+      doc.text(sp, MARGIN + 2, y);
+      y += sp.length * 3.3 + 1;
+    });
+    y += 2;
+    const errText = doc.splitTextToSize(
+      pdfSafe('Errores frecuentes: (a) "No se encontraron unidades" en Intel 11va+ gen = cargar driver Intel VMD/IRST o desactivar VMD en BIOS. (b) "Disco tiene estilo MBR/GPT" = Shift+F10 -> diskpart -> list disk -> select disk 0 -> clean -> convert gpt (solo disco vacio). (c) "Este equipo no ejecuta Win 11" = activar UEFI, TPM 2.0 y Secure Boot.'),
+      CONTENT_W - 4
+    );
+    ensureSpace(errText.length * 3.3 + 4);
+    doc.setFillColor(...TINT);
+    doc.roundedRect(MARGIN, y, CONTENT_W, errText.length * 3.3 + 3.5, 1.5, 1.5, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.1);
+    doc.setTextColor(...TEAL);
+    doc.text(errText, MARGIN + 2.5, y + 3.6);
+    y += errText.length * 3.3 + 6;
+  }
+
   const vids = getPcVideosForModule(mod.number);
   if (vids.length > 0) {
     ensureSpace(12);

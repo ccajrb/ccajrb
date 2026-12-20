@@ -32,6 +32,7 @@ import {
 } from '../data/reparacionPcData';
 import { PC_VIDEOS, getPcVideosForModule, getPcVideosForSubtopic } from '../data/reparacionPcVideos';
 import { ReparacionPcDiagram } from './ReparacionPcDiagrams';
+import { ReparacionPcDeepGuides } from './ReparacionPcDeepGuides';
 import { ReparacionPcTopicVisual } from './ReparacionPcTopicVisuals';
 import { exportReparacionPcManualPdf, exportReparacionPcModulePdf } from '../utils/reparacionPcPdf';
 
@@ -592,6 +593,8 @@ export const ReparacionPcManualApp: React.FC = () => {
             </section>
 
             <ReparacionPcDiagram moduleNumber={activeModule.number} />
+
+            <ReparacionPcDeepGuides moduleNumber={activeModule.number} />
 
             {/* Subtopics */}
             <div className="space-y-4">
