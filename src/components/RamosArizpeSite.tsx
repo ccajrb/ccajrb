@@ -229,6 +229,13 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
               >
                 Ir a Campus Saltillo
               </button>
+              <a
+                href="/catalogo/"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#00897B] hover:bg-[#00695C] border border-[#4FD1C5]/50 text-white font-bold transition-colors whitespace-nowrap"
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Área Docente · Catálogo</span>
+              </a>
             </div>
           </div>
         </div>
@@ -297,6 +304,13 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
               >
                 Pago en línea
               </button>
+              <a
+                href="/catalogo/"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/60 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-[#DDC9A3] shrink-0" />
+                <span>Área Docente</span>
+              </a>
               <button
                 type="button"
                 onClick={onOpenAdmin}
@@ -365,6 +379,14 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   <span>Entrar a clases (Alumnos activos)</span>
                 </span>
                 <ExternalLink className="w-4 h-4 shrink-0" />
+              </a>
+              <a
+                href="/catalogo/"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center gap-2 px-3.5 py-2.5 text-sm font-bold text-white bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/45 rounded-lg"
+              >
+                <BookOpen className="w-4 h-4 text-[#DDC9A3] shrink-0" />
+                <span>Área Docente (Catálogo de Programas)</span>
               </a>
               <a
                 href="#modalidades"
@@ -549,6 +571,14 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                         <MessageCircle className="w-4 h-4 text-white" />
                         <span>Hablar con asesor</span>
                       </button>
+
+                      <a
+                        href="/catalogo/"
+                        className="inline-flex items-center gap-2 px-5 py-3.5 rounded-lg bg-white hover:bg-[#FAF6F8] text-[#611232] border-2 border-[#611232] text-sm font-bold shadow-sm transition-colors whitespace-nowrap"
+                      >
+                        <BookOpen className="w-4 h-4 shrink-0" />
+                        <span>Área Docente</span>
+                      </a>
                     </div>
                   </div>
 
@@ -1339,6 +1369,14 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   <span>Registrar aspirante</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
                 </button>
+
+                <a
+                  href="/catalogo/"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#00897B] hover:bg-[#00695C] border border-[#4FD1C5]/40 text-xs font-bold text-white transition-colors whitespace-nowrap"
+                >
+                  <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                  <span>Área Docente</span>
+                </a>
 
                 <button
                   type="button"

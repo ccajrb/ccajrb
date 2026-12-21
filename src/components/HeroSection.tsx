@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { PlayCircle, Volume2 } from 'lucide-react';
+import { BookOpen, PlayCircle, Volume2 } from 'lucide-react';
 import type { CampusConfig } from '../campusConfig';
 
 interface HeroSectionProps {
@@ -119,6 +119,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           >
             Solicitar información
           </button>
+          <a
+            href="/catalogo/"
+            className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 rounded-lg shadow-sm transition-all duration-150 hover:-translate-y-0.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+          >
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span>Área Docente</span>
+          </a>
         </div>
 
         {/* Video Highlight Module: ¿POR QUÉ INSCRIBIRTE CON NOSOTROS? (placed before Información para madres y padres de familia) */}

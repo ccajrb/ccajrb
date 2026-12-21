@@ -81,6 +81,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <span>Ramos Arizpe</span>
               </button>
             </div>
+
+            <a
+              href="/catalogo/"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-[11px] font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0"
+            >
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span>Área Docente · Catálogo</span>
+            </a>
           </div>
 
           <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-slate-300 tabular-nums">
@@ -136,7 +144,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Zone 2: Concise Single-Line Navigation Links */}
           <nav
             aria-label="Navegación principal"
-            className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-[13px] xl:text-sm font-medium text-slate-600"
+            className="hidden lg:flex items-center gap-2.5 xl:gap-4 text-xs xl:text-[13px] font-medium text-slate-600"
           >
             <a
               href="#modalidades"
@@ -186,10 +194,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               Contacto
             </a>
             <a
-              href="./catalogo/"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-amber-500 font-semibold text-emerald-800"
+              href="/catalogo/"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap shrink-0"
             >
-              Área Docente
+              <BookOpen className="w-3.5 h-3.5 shrink-0 text-amber-300" />
+              <span>Área Docente</span>
             </a>
             <button
               type="button"
@@ -261,6 +270,16 @@ export const Navbar: React.FC<NavbarProps> = ({
               <ExternalLink className="w-4 h-4 shrink-0" />
             </a>
             <a
+              href="/catalogo/"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg"
+            >
+              <span className="inline-flex items-center gap-2">
+                <BookOpen className="w-4 h-4 text-amber-300 shrink-0" />
+                <span>Área Docente (Catálogo de Programas)</span>
+              </span>
+            </a>
+            <a
               href="#modalidades"
               onClick={(e) => {
                 e.preventDefault();
@@ -309,14 +328,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="block px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 rounded-lg"
             >
               Contacto
-            </a>
-            <a
-              href="./catalogo/"
-              onClick={() => setMobileOpen(false)}
-              className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg"
-            >
-              <BookOpen className="w-4 h-4 shrink-0" />
-              <span>Área Docente (Catálogo de Programas)</span>
             </a>
             <button
               type="button"

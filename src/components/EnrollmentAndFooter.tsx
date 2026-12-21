@@ -304,7 +304,7 @@ export const EnrollmentAndFooter: React.FC<EnrollmentAndFooterProps> = ({
                 </li>
                 <li>
                   <a
-                    href="./catalogo/"
+                    href="/catalogo/"
                     className="text-left text-emerald-300 hover:text-amber-300 font-semibold transition-colors"
                   >
                     Área Docente (Catálogo de Programas)
