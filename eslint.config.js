@@ -13,6 +13,7 @@ export default [
       'dist-cobranza/**/*',
       'dist-asistente-contable/**/*',
       'dist-asistente-educativo/**/*',
+      'dist-capturista-de-datos/**/*',
       'node_modules/**/*',
       'src/**/*',
     ],
