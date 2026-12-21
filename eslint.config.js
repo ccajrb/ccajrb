@@ -12,6 +12,7 @@ export default [
       'dist-reparacion-pc/**/*',
       'dist-cobranza/**/*',
       'dist-asistente-contable/**/*',
+      'dist-asistente-educativo/**/*',
       'node_modules/**/*',
       'src/**/*',
     ],
