@@ -11,6 +11,7 @@ export default [
       'dist-belleza/**/*',
       'dist-reparacion-pc/**/*',
       'dist-cobranza/**/*',
+      'dist-asistente-contable/**/*',
       'node_modules/**/*',
       'src/**/*',
     ],
