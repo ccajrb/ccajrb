@@ -20,6 +20,9 @@ import {
   Building2,
   Rocket,
   Clock,
+  Images,
+  ZoomIn,
+  X,
 } from 'lucide-react';
 import {
   CONTABLE_CALENDAR_2027,
@@ -38,6 +41,10 @@ import {
   getContableVideosForModule,
   getContableVideosForSubtopic,
 } from '../data/asistenteContableVideos';
+import {
+  CONTABLE_ALL_GALLERY,
+  CONTABLE_THEME_IMAGES,
+} from '../data/asistenteContableGallery';
 import { AsistenteContableDiagram } from './AsistenteContableDiagrams';
 import { AsistenteContableTopicVisual } from './AsistenteContableTopicVisuals';
 import { AsistenteContableTools } from './AsistenteContableTools';
@@ -75,6 +82,7 @@ export const AsistenteContableManualApp: React.FC = () => {
   const [exportingFull, setExportingFull] = useState(false);
   const [exportingMod, setExportingMod] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [zoomedImage, setZoomedImage] = useState<{ src: string; title: string; caption: string } | null>(null);
   const [progress, setProgress] = useState<ProgressState>(loadProgress);
 
   useEffect(() => {
@@ -476,6 +484,49 @@ export const AsistenteContableManualApp: React.FC = () => {
                 })}
               </div>
             </section>
+
+            {/* Full Visual Gallery (18 Illustrations) */}
+            <section className="rounded-2xl border border-[#D8E0DC] bg-white p-6 shadow-sm">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Images className="h-5 w-5 text-[#0F766E]" />
+                  <div>
+                    <h2 className="text-lg font-extrabold text-[#102A26]">
+                      Galería Ilustrada del Manual ({CONTABLE_ALL_GALLERY.length} láminas fotográficas)
+                    </h2>
+                    <p className="text-xs text-[#465A56]">
+                      Haz clic en cualquier imagen para proyectarla en pantalla completa durante la clase.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {CONTABLE_ALL_GALLERY.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() =>
+                      setZoomedImage({ src: item.src, title: item.title, caption: item.caption })
+                    }
+                    className="group relative overflow-hidden rounded-xl border border-[#D8E0DC] bg-[#102A26] text-left shadow-sm transition hover:border-[#0F766E]"
+                  >
+                    <img
+                      src={item.src}
+                      alt={item.title}
+                      referrerPolicy="no-referrer"
+                      className="h-24 w-full object-cover transition duration-300 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#102A26]/85 via-transparent to-transparent" />
+                    <span className="absolute left-1.5 top-1.5 rounded bg-[#102A26]/90 px-1.5 py-0.5 font-mono text-[9.5px] font-bold text-[#FDE68A]">
+                      {item.id}
+                    </span>
+                    <span className="absolute bottom-1.5 left-1.5 right-1.5 truncate text-[10px] font-bold text-white">
+                      {item.title.replace(/^[^:]+:\s*/, '')}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
           </div>
         )}
 
@@ -503,17 +554,30 @@ export const AsistenteContableManualApp: React.FC = () => {
             {/* Module Hero Card */}
             <section className="overflow-hidden rounded-3xl border border-[#D8E0DC] bg-white shadow-sm">
               <div className="grid grid-cols-1 lg:grid-cols-12">
-                <div className="relative min-h-[220px] lg:col-span-5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setZoomedImage({
+                      src: currentModule.heroImage,
+                      title: currentModule.title,
+                      caption: currentModule.heroCaption,
+                    })
+                  }
+                  className="group relative min-h-[220px] w-full text-left lg:col-span-5 overflow-hidden bg-[#102A26]"
+                >
                   <img
                     src={currentModule.heroImage}
                     alt={currentModule.title}
                     referrerPolicy="no-referrer"
-                    className="h-full w-full object-cover"
+                    className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                   />
-                  <div className="absolute bottom-3 left-3 right-3 rounded-xl bg-[#102A26]/85 px-3 py-2 text-[11px] text-white backdrop-blur">
+                  <div className="absolute bottom-3 left-3 right-12 rounded-xl bg-[#102A26]/85 px-3 py-2 text-[11px] text-white backdrop-blur">
                     {currentModule.heroCaption}
                   </div>
-                </div>
+                  <span className="absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-[#102A26] shadow-sm transition group-hover:bg-[#0F766E] group-hover:text-white">
+                    <ZoomIn className="h-4 w-4" />
+                  </span>
+                </button>
 
                 <div className="flex flex-col justify-between p-6 lg:col-span-7">
                   <div>
@@ -568,16 +632,50 @@ export const AsistenteContableManualApp: React.FC = () => {
             <AsistenteContableDiagram moduleNumber={currentModule.moduleNumber} />
 
             {/* Themes & Subtopics */}
-            {currentModule.themes.map((theme) => (
+            {currentModule.themes.map((theme) => {
+              const themeAsset = CONTABLE_THEME_IMAGES[theme.code];
+              return (
               <section key={theme.code} className="space-y-4">
-                <div className="rounded-2xl border border-[#D8E0DC] bg-[#102A26] p-5 text-white">
-                  <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#99F6E4]">
-                    Tema {theme.themeNumber} · Código {theme.code}
+                <div className="overflow-hidden rounded-2xl border border-[#D8E0DC] bg-[#102A26] text-white shadow-sm">
+                  <div className="grid grid-cols-1 md:grid-cols-12">
+                    {themeAsset && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setZoomedImage({
+                            src: themeAsset.src,
+                            title: `Tema ${theme.themeNumber}: ${theme.title}`,
+                            caption: themeAsset.caption,
+                          })
+                        }
+                        className="group relative h-44 w-full overflow-hidden md:col-span-4 md:h-auto"
+                      >
+                        <img
+                          src={themeAsset.src}
+                          alt={theme.title}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                        />
+                        <span className="absolute bottom-2 right-2 flex h-7 w-7 items-center justify-center rounded-lg bg-white/90 text-[#102A26] shadow transition group-hover:bg-[#0F766E] group-hover:text-white">
+                          <ZoomIn className="h-4 w-4" />
+                        </span>
+                      </button>
+                    )}
+                    <div className="flex flex-col justify-center p-5 md:col-span-8">
+                      <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#99F6E4]">
+                        Tema {theme.themeNumber} · Código {theme.code} · {theme.subtopics.length} subtemas ilustrados
+                      </div>
+                      <h3 className="mt-1 text-lg font-extrabold">{theme.title}</h3>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#D7E8E4]">
+                        <strong>Objetivo de aprendizaje:</strong> {theme.learningObjective}
+                      </p>
+                      {themeAsset && (
+                        <p className="mt-2 text-[11px] italic text-[#99F6E4]/90">
+                          {themeAsset.caption}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                  <h3 className="mt-1 text-lg font-extrabold">{theme.title}</h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-[#D7E8E4]">
-                    <strong>Objetivo de aprendizaje:</strong> {theme.learningObjective}
-                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
@@ -628,7 +726,11 @@ export const AsistenteContableManualApp: React.FC = () => {
                           </p>
 
                           {/* Per-topic visual plate */}
-                          <AsistenteContableTopicVisual subtopicCode={sub.code} title={sub.title} />
+                          <AsistenteContableTopicVisual
+                            subtopicCode={sub.code}
+                            title={sub.title}
+                            onZoomImage={setZoomedImage}
+                          />
 
                           {/* Instructor step-by-step */}
                           <div>
@@ -671,7 +773,8 @@ export const AsistenteContableManualApp: React.FC = () => {
                   })}
                 </div>
               </section>
-            ))}
+              );
+            })}
 
             {/* Module Exam Banner */}
             <div className="rounded-2xl border border-[#FDE68A] bg-[#FEF3C7] p-5">
@@ -712,10 +815,18 @@ export const AsistenteContableManualApp: React.FC = () => {
 
             {CONTABLE_MODULES.map((mod) => (
               <section key={mod.moduleNumber} className="space-y-3">
-                <div className="flex items-center justify-between border-b border-[#D8E0DC] pb-2">
-                  <h3 className="text-base font-extrabold text-[#102A26]">
-                    Módulo {mod.moduleNumber}: {mod.shortTitle}
-                  </h3>
+                <div className="flex items-center justify-between gap-3 border-b border-[#D8E0DC] pb-2">
+                  <div className="flex items-center gap-3">
+                    <img
+                      src={mod.heroImage}
+                      alt={mod.shortTitle}
+                      referrerPolicy="no-referrer"
+                      className="h-10 w-16 rounded-lg object-cover border border-[#D8E0DC]"
+                    />
+                    <h3 className="text-base font-extrabold text-[#102A26]">
+                      Módulo {mod.moduleNumber}: {mod.shortTitle}
+                    </h3>
+                  </div>
                   <span className="font-mono text-xs font-semibold text-[#0F766E]">
                     {mod.dateRange}
                   </span>
@@ -1003,10 +1114,46 @@ export const AsistenteContableManualApp: React.FC = () => {
             <strong className="text-[#102A26]">{CONTABLE_META.programName}</strong> · Ciclo 1 feb – 15 jul 2027
           </div>
           <div className="font-mono text-[11px]">
-            {TOTAL_CONTABLE_MODULES} módulos · {TOTAL_CONTABLE_SUBTOPICS} subtemas · {TOTAL_CONTABLE_EXERCISES} ejercicios · {CONTABLE_VIDEOS.length} videos
+            {CONTABLE_ALL_GALLERY.length} imágenes · {TOTAL_CONTABLE_SUBTOPICS} subtemas · {TOTAL_CONTABLE_EXERCISES} ejercicios · {CONTABLE_VIDEOS.length} videos
           </div>
         </div>
       </footer>
+
+      {/* Classroom Lightbox Modal */}
+      {zoomedImage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#081513]/90 p-4 backdrop-blur-sm"
+          onClick={() => setZoomedImage(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="relative w-full max-w-5xl overflow-hidden rounded-2xl border border-white/15 bg-[#102A26] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 px-5 py-3 text-white">
+              <div className="min-w-0 pr-4">
+                <div className="truncate text-sm font-extrabold">{zoomedImage.title}</div>
+                <div className="truncate text-xs text-[#99F6E4]">{zoomedImage.caption}</div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setZoomedImage(null)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/20 transition"
+                aria-label="Cerrar vista ampliada"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <img
+              src={zoomedImage.src}
+              alt={zoomedImage.title}
+              referrerPolicy="no-referrer"
+              className="max-h-[76vh] w-full object-contain bg-[#081513]"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -10,6 +10,7 @@ import {
   TOTAL_CONTABLE_SESSIONS,
   TOTAL_CONTABLE_SUBTOPICS,
 } from '../data/asistenteContableData';
+import { CONTABLE_THEME_IMAGES } from '../data/asistenteContableGallery';
 import { getContableVideosForModule, getContableVideosForSubtopic } from '../data/asistenteContableVideos';
 
 const COLOR_DARK: [number, number, number] = [16, 42, 38]; // #102A26
@@ -131,7 +132,9 @@ async function renderModule(doc: jsPDF, mod: ContableModule, isFirstPageOfDoc: b
 
   // Themes & Subtopics
   for (const theme of mod.themes) {
-    y = ensureSpace(doc, y, 22, headerLabel);
+    const themeAsset = CONTABLE_THEME_IMAGES[theme.code];
+    const themeImgH = themeAsset ? 38 : 0;
+    y = ensureSpace(doc, y, 22 + themeImgH, headerLabel);
     doc.setFillColor(...COLOR_EMERALD);
     doc.rect(MARGIN, y, 3, 12, 'F');
     doc.setFont('helvetica', 'bold');
@@ -144,6 +147,31 @@ async function renderModule(doc: jsPDF, mod: ContableModule, isFirstPageOfDoc: b
     const tObj = doc.splitTextToSize(`Objetivo de aprendizaje: ${theme.learningObjective}`, CONTENT_W - 8);
     doc.text(tObj, MARGIN + 6, y + 9.4);
     y += Math.max(14, tObj.length * 3.8 + 8) + 2;
+
+    if (themeAsset) {
+      const tUrl = await imageToDataUrl(themeAsset.src);
+      if (tUrl) {
+        y = ensureSpace(doc, y, 42, headerLabel);
+        doc.addImage(tUrl, 'JPEG', MARGIN, y, CONTENT_W * 0.62, 36, undefined, 'FAST');
+        doc.setFillColor(...COLOR_BG);
+        doc.setDrawColor(...COLOR_BORDER);
+        doc.roundedRect(MARGIN + CONTENT_W * 0.64, y, CONTENT_W * 0.36, 36, 2, 2, 'FD');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        doc.setTextColor(...COLOR_EMERALD);
+        doc.text(`ILUSTRACIÓN · ${themeAsset.label.toUpperCase()}`, MARGIN + CONTENT_W * 0.66, y + 7);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.4);
+        doc.setTextColor(...COLOR_TEXT);
+        const capLines = doc.splitTextToSize(themeAsset.caption, CONTENT_W * 0.32);
+        doc.text(capLines, MARGIN + CONTENT_W * 0.66, y + 12.5);
+        doc.setFont('helvetica', 'italic');
+        doc.setFontSize(7);
+        doc.setTextColor(...COLOR_MUTED);
+        doc.text(`${theme.subtopics.length} subtemas ilustrados`, MARGIN + CONTENT_W * 0.66, y + 31);
+        y += 40;
+      }
+    }
 
     for (const sub of theme.subtopics) {
       const subTitleLines = doc.splitTextToSize(`${sub.code}  ${sub.title}`, CONTENT_W - 24);
