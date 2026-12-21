@@ -302,6 +302,14 @@ export const EnrollmentAndFooter: React.FC<EnrollmentAndFooterProps> = ({
                     Especialidades Técnicas
                   </button>
                 </li>
+                <li>
+                  <a
+                    href="./catalogo/"
+                    className="text-left text-emerald-300 hover:text-amber-300 font-semibold transition-colors"
+                  >
+                    Área Docente (Catálogo de Programas)
+                  </a>
+                </li>
                 {onSelectCampus && (
                   <li className="pt-1 border-t border-white/10">
                     <button

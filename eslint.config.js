@@ -14,6 +14,7 @@ export default [
       'dist-asistente-contable/**/*',
       'dist-asistente-educativo/**/*',
       'dist-capturista-de-datos/**/*',
+      'dist-catalogo/**/*',
       'node_modules/**/*',
       'src/**/*',
     ],

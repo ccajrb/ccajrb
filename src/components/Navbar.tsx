@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ExternalLink, GraduationCap, LogOut, MapPin, Menu, X } from 'lucide-react';
+import { BookOpen, ExternalLink, GraduationCap, LogOut, MapPin, Menu, X } from 'lucide-react';
 import {
   DEFAULT_ADVISOR_CONTACTS,
   normalizeWebUrl,
@@ -185,6 +185,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               Contacto
             </a>
+            <a
+              href="./catalogo/"
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-amber-500 font-semibold text-emerald-800"
+            >
+              Área Docente
+            </a>
             <button
               type="button"
               onClick={onOpenAdmin}
@@ -303,6 +309,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               className="block px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 rounded-lg"
             >
               Contacto
+            </a>
+            <a
+              href="./catalogo/"
+              onClick={() => setMobileOpen(false)}
+              className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 rounded-lg"
+            >
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span>Área Docente (Catálogo de Programas)</span>
             </a>
             <button
               type="button"

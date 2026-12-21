@@ -17,8 +17,9 @@
     "build:asistente-contable": "vite build --config vite.asistente-contable.config.ts",
     "build:asistente-educativo": "vite build --config vite.asistente-educativo.config.ts",
     "build:capturista-de-datos": "vite build --config vite.capturista-de-datos.config.ts",
+    "build:catalogo": "vite build --config vite.catalogo.config.ts",
     "preview": "vite preview",
-    "clean": "rm -rf dist dist-campanas dist-admin dist-rvoe dist-minisplit dist-belleza dist-reparacion-pc dist-cobranza dist-asistente-contable dist-asistente-educativo dist-capturista-de-datos server.js",
+    "clean": "rm -rf dist dist-campanas dist-admin dist-rvoe dist-minisplit dist-belleza dist-reparacion-pc dist-cobranza dist-asistente-contable dist-asistente-educativo dist-capturista-de-datos dist-catalogo server.js",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
