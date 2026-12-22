@@ -376,6 +376,159 @@ service cloud.firestore {
         data.createdAt is timestamp && data.createdAt == request.time;
     }
 
+    // 3c. Cobranza Validation Blueprints
+    function isValidCobranzaCashier(data, docId) {
+      return data.keys().hasAll([
+          'id', 'name', 'campus', 'shift', 'phone', 'active',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'campus', 'shift', 'phone', 'active',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.campus in ['saltillo', 'ramos-arizpe', 'ambos'] &&
+        data.shift is string && data.shift.size() <= 60 &&
+        data.phone is string && data.phone.size() <= 20 &&
+        data.active is bool &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCobranzaSnapshot(data, docId) {
+      return data.keys().hasAll([
+          'id', 'label', 'cutoffDate', 'campus', 'fileName', 'cashierId', 'cashierName',
+          'totalStudents', 'debtorsCount', 'currentCount', 'totalCharged', 'totalPaid',
+          'totalBalance', 'delinquencyPct', 'collectionPct', 'bucketCounts', 'bucketAmounts',
+          'chunkCount', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'label', 'cutoffDate', 'campus', 'fileName', 'cashierId', 'cashierName',
+          'totalStudents', 'debtorsCount', 'currentCount', 'totalCharged', 'totalPaid',
+          'totalBalance', 'delinquencyPct', 'collectionPct', 'bucketCounts', 'bucketAmounts',
+          'chunkCount', 'notes', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.label is string && data.label.size() >= 2 && data.label.size() <= 120 &&
+        data.cutoffDate is string && data.cutoffDate.size() == 10 && data.cutoffDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.campus in ['saltillo', 'ramos-arizpe', 'ambos'] &&
+        data.fileName is string && data.fileName.size() <= 180 &&
+        data.cashierId is string && data.cashierId.size() <= 128 &&
+        data.cashierName is string && data.cashierName.size() <= 120 &&
+        data.totalStudents is int && data.totalStudents >= 0 && data.totalStudents <= 25000 &&
+        data.debtorsCount is int && data.debtorsCount >= 0 && data.debtorsCount <= 25000 &&
+        data.currentCount is int && data.currentCount >= 0 && data.currentCount <= 25000 &&
+        data.totalCharged is number && data.totalCharged >= 0 &&
+        data.totalPaid is number && data.totalPaid >= 0 &&
+        data.totalBalance is number && data.totalBalance >= 0 &&
+        data.delinquencyPct is number && data.delinquencyPct >= 0 && data.delinquencyPct <= 100 &&
+        data.collectionPct is number && data.collectionPct >= 0 && data.collectionPct <= 100 &&
+        data.bucketCounts is map &&
+        data.bucketAmounts is map &&
+        data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 20 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCobranzaSnapshotChunk(data, chunkId) {
+      return data.keys().hasAll(['id', 'partIndex', 'rowCount', 'rowsJson', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'partIndex', 'rowCount', 'rowsJson', 'createdByUid', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.id == chunkId &&
+        data.partIndex is int && data.partIndex >= 0 && data.partIndex < 20 &&
+        data.rowCount is int && data.rowCount >= 0 && data.rowCount <= 10000 &&
+        data.rowsJson is string && data.rowsJson.size() >= 2 && data.rowsJson.size() <= 750000 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCobranzaContact(data, docId) {
+      return data.keys().hasAll([
+          'id', 'studentKey', 'studentId', 'studentName', 'group', 'phone',
+          'balanceAtContact', 'weeksAtContact', 'contactDate', 'channel', 'outcome',
+          'promiseDate', 'notes', 'messageSent', 'cashierId', 'cashierName',
+          'snapshotId', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studentKey', 'studentId', 'studentName', 'group', 'phone',
+          'balanceAtContact', 'weeksAtContact', 'contactDate', 'channel', 'outcome',
+          'promiseDate', 'notes', 'messageSent', 'cashierId', 'cashierName',
+          'snapshotId', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.studentKey is string && data.studentKey.size() >= 1 && data.studentKey.size() <= 120 &&
+        data.studentId is string && data.studentId.size() <= 60 &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 160 &&
+        data.group is string && data.group.size() <= 80 &&
+        data.phone is string && data.phone.size() <= 24 &&
+        data.balanceAtContact is number && data.balanceAtContact >= 0 &&
+        data.weeksAtContact is int && data.weeksAtContact >= 0 && data.weeksAtContact <= 520 &&
+        data.contactDate is string && data.contactDate.size() == 10 && data.contactDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.channel in ['whatsapp', 'llamada', 'presencial', 'correo'] &&
+        data.outcome in ['invitado', 'promesa_pago', 'solicito_plan', 'no_contesto', 'numero_equivocado', 'ya_pago', 'otro'] &&
+        data.promiseDate is string && data.promiseDate.size() <= 10 &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.messageSent is string && data.messageSent.size() <= 1000 &&
+        data.cashierId is string && data.cashierId.size() <= 128 &&
+        data.cashierName is string && data.cashierName.size() <= 120 &&
+        data.snapshotId is string && data.snapshotId.size() <= 128 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCobranzaPlan(data, docId) {
+      return data.keys().hasAll([
+          'id', 'studentKey', 'studentId', 'studentName', 'group', 'semester', 'schedule', 'phone',
+          'originalDebt', 'downPaymentAmount', 'downPaymentPct', 'remainingAmount', 'weeksCount',
+          'weeklyAmount', 'startDate', 'keepCurrentCondition', 'conditionText', 'agreementNotes',
+          'status', 'installments', 'paidAmount', 'cashierId', 'cashierName',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'studentKey', 'studentId', 'studentName', 'group', 'semester', 'schedule', 'phone',
+          'originalDebt', 'downPaymentAmount', 'downPaymentPct', 'remainingAmount', 'weeksCount',
+          'weeklyAmount', 'startDate', 'keepCurrentCondition', 'conditionText', 'agreementNotes',
+          'status', 'installments', 'paidAmount', 'cashierId', 'cashierName',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.studentKey is string && data.studentKey.size() >= 1 && data.studentKey.size() <= 120 &&
+        data.studentId is string && data.studentId.size() <= 60 &&
+        data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 160 &&
+        data.group is string && data.group.size() <= 80 &&
+        data.semester is string && data.semester.size() <= 80 &&
+        data.schedule is string && data.schedule.size() <= 80 &&
+        data.phone is string && data.phone.size() <= 24 &&
+        data.originalDebt is number && data.originalDebt > 0 &&
+        data.downPaymentAmount is number && data.downPaymentAmount >= 0 &&
+        data.downPaymentPct is number && data.downPaymentPct >= 0 && data.downPaymentPct <= 100 &&
+        data.remainingAmount is number && data.remainingAmount >= 0 &&
+        data.weeksCount is int && data.weeksCount >= 1 && data.weeksCount <= 52 &&
+        data.weeklyAmount is number && data.weeklyAmount >= 0 &&
+        data.startDate is string && data.startDate.size() == 10 && data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.keepCurrentCondition is bool &&
+        data.conditionText is string && data.conditionText.size() <= 400 &&
+        data.agreementNotes is string && data.agreementNotes.size() <= 1000 &&
+        data.status in ['activo', 'atrasado', 'cumplido', 'cancelado'] &&
+        data.installments is list && data.installments.size() >= 1 && data.installments.size() <= 60 &&
+        data.installments[0] is map &&
+        data.paidAmount is number && data.paidAmount >= 0 &&
+        data.cashierId is string && data.cashierId.size() <= 128 &&
+        data.cashierName is string && data.cashierName.size() <= 120 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. Collection Rules
 
     // Admin grants
@@ -654,6 +807,117 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(sessionId) && isValidId(photoId) && isActiveStaff();
       }
+    }
+
+    // Cobranza: Cashiers catalog
+    match /cobranzaCashiers/{cashierId} {
+      allow get: if isValidId(cashierId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(cashierId) &&
+        isActiveStaff() &&
+        isValidCobranzaCashier(incoming(), cashierId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(cashierId) &&
+        isActiveStaff() &&
+        isValidCobranzaCashier(incoming(), cashierId) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'campus', 'shift', 'phone', 'active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(cashierId) && isAdmin();
+    }
+
+    // Cobranza: Saved debtor report snapshots & compact chunks
+    match /cobranzaSnapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(snapshotId) &&
+        isActiveStaff() &&
+        isValidCobranzaSnapshot(incoming(), snapshotId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(snapshotId) &&
+        isActiveStaff() &&
+        isValidCobranzaSnapshot(incoming(), snapshotId) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'cutoffDate', 'campus', 'cashierId', 'cashierName', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(snapshotId) && isAdmin();
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(snapshotId) && isValidId(chunkId) && isActiveStaff() &&
+          exists(/databases/$(database)/documents/cobranzaSnapshots/$(snapshotId));
+        allow list: if isActiveStaff() &&
+          exists(/databases/$(database)/documents/cobranzaSnapshots/$(snapshotId));
+        allow create: if isValidId(snapshotId) && isValidId(chunkId) &&
+          isActiveStaff() &&
+          existsAfter(/databases/$(database)/documents/cobranzaSnapshots/$(snapshotId)) &&
+          isValidCobranzaSnapshotChunk(incoming(), chunkId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(snapshotId) && isValidId(chunkId) && isAdmin();
+      }
+    }
+
+    // Cobranza: Calls, WhatsApp invitations, and follow-up log entries
+    match /cobranzaContacts/{contactId} {
+      allow get: if isValidId(contactId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(contactId) &&
+        isActiveStaff() &&
+        isValidCobranzaContact(incoming(), contactId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(contactId) &&
+        isActiveStaff() &&
+        isValidCobranzaContact(incoming(), contactId) &&
+        incoming().id == existing().id &&
+        incoming().studentKey == existing().studentKey &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'contactDate', 'channel', 'outcome', 'promiseDate', 'notes',
+          'messageSent', 'cashierId', 'cashierName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(contactId) && isAdmin();
+    }
+
+    // Cobranza: Payment plans and installment schedules
+    match /cobranzaPlans/{planId} {
+      allow get: if isValidId(planId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(planId) &&
+        isActiveStaff() &&
+        isValidCobranzaPlan(incoming(), planId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(planId) &&
+        isActiveStaff() &&
+        isValidCobranzaPlan(incoming(), planId) &&
+        incoming().id == existing().id &&
+        incoming().studentKey == existing().studentKey &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'agreementNotes', 'conditionText', 'keepCurrentCondition',
+          'status', 'installments', 'paidAmount', 'cashierId', 'cashierName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(planId) && isAdmin();
     }
   }
 }

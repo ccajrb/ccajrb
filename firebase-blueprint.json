@@ -627,6 +627,213 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "fileName", "mimeType", "fileSize", "width", "height", "dataUrl", "createdAt"]
+    },
+    "CobranzaCashier": {
+      "title": "CobranzaCashier",
+      "description": "Registered cashier who emits debtor reports, contacts families, and logs payment agreements.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe", "ambos"] },
+        "shift": { "type": "string", "maxLength": 60 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "active": { "type": "boolean" },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "campus", "shift", "phone", "active", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "CobranzaSnapshot": {
+      "title": "CobranzaSnapshot",
+      "description": "Dated snapshot metadata and KPI totals for a debtor report to compare recovery week over week.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "cutoffDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe", "ambos"] },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "cashierId": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "totalStudents": { "type": "integer" },
+        "debtorsCount": { "type": "integer" },
+        "currentCount": { "type": "integer" },
+        "totalCharged": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "totalBalance": { "type": "number" },
+        "delinquencyPct": { "type": "number" },
+        "collectionPct": { "type": "number" },
+        "bucketCounts": { "type": "object" },
+        "bucketAmounts": { "type": "object" },
+        "chunkCount": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "label", "cutoffDate", "campus", "fileName", "cashierId", "cashierName",
+        "totalStudents", "debtorsCount", "currentCount", "totalCharged", "totalPaid",
+        "totalBalance", "delinquencyPct", "collectionPct", "bucketCounts", "bucketAmounts",
+        "chunkCount", "notes", "createdByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "CobranzaSnapshotChunk": {
+      "title": "CobranzaSnapshotChunk",
+      "description": "Compact serialized chunk of student debtor rows belonging to a CobranzaSnapshot.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partIndex": { "type": "integer" },
+        "rowCount": { "type": "integer" },
+        "rowsJson": { "type": "string", "minLength": 2, "maxLength": 750000 },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "partIndex", "rowCount", "rowsJson", "createdByUid", "createdAt"]
+    },
+    "CobranzaContact": {
+      "title": "CobranzaContact",
+      "description": "Log entry of a call, WhatsApp invitation, or in-person payment follow-up with a debtor.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentKey": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "studentId": { "type": "string", "maxLength": 60 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "group": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "balanceAtContact": { "type": "number" },
+        "weeksAtContact": { "type": "integer" },
+        "contactDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "channel": { "type": "string", "enum": ["whatsapp", "llamada", "presencial", "correo"] },
+        "outcome": {
+          "type": "string",
+          "enum": ["invitado", "promesa_pago", "solicito_plan", "no_contesto", "numero_equivocado", "ya_pago", "otro"]
+        },
+        "promiseDate": { "type": "string", "maxLength": 10 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "messageSent": { "type": "string", "maxLength": 1000 },
+        "cashierId": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "snapshotId": { "type": "string", "maxLength": 128 },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "studentKey", "studentId", "studentName", "group", "phone",
+        "balanceAtContact", "weeksAtContact", "contactDate", "channel", "outcome",
+        "promiseDate", "notes", "messageSent", "cashierId", "cashierName",
+        "snapshotId", "createdByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "CobranzaPlan": {
+      "title": "CobranzaPlan",
+      "description": "Structured payment plan agreement (e.g. 50% down + weekly installments contingent on staying current).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentKey": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "studentId": { "type": "string", "maxLength": 60 },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "group": { "type": "string", "maxLength": 80 },
+        "semester": { "type": "string", "maxLength": 80 },
+        "schedule": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 24 },
+        "originalDebt": { "type": "number" },
+        "downPaymentAmount": { "type": "number" },
+        "downPaymentPct": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "weeksCount": { "type": "integer" },
+        "weeklyAmount": { "type": "number" },
+        "startDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "keepCurrentCondition": { "type": "boolean" },
+        "conditionText": { "type": "string", "maxLength": 400 },
+        "agreementNotes": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["activo", "atrasado", "cumplido", "cancelado"] },
+        "installments": { "type": "array" },
+        "paidAmount": { "type": "number" },
+        "cashierId": { "type": "string", "maxLength": 128 },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "studentKey", "studentId", "studentName", "group", "semester", "schedule", "phone",
+        "originalDebt", "downPaymentAmount", "downPaymentPct", "remainingAmount", "weeksCount",
+        "weeklyAmount", "startDate", "keepCurrentCondition", "conditionText", "agreementNotes",
+        "status", "installments", "paidAmount", "cashierId", "cashierName",
+        "createdByUid", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -685,6 +892,26 @@
     "/photoDropSessions/{sessionId}/photos/{photoId}": {
       "schema": { "$ref": "#/entities/PhotoDropItem" },
       "description": "Compressed slip photos sent from phone camera to the authenticated staff member's PC."
+    },
+    "/cobranzaCashiers/{cashierId}": {
+      "schema": { "$ref": "#/entities/CobranzaCashier" },
+      "description": "Cashiers catalog for tracking who issued each debtor report, contact log, or payment plan."
+    },
+    "/cobranzaSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/CobranzaSnapshot" },
+      "description": "Dated debtor report snapshots and executive KPI summaries restricted to verified active staff."
+    },
+    "/cobranzaSnapshots/{snapshotId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/CobranzaSnapshotChunk" },
+      "description": "Compact serialized chunks of student rows for a saved debtor snapshot."
+    },
+    "/cobranzaContacts/{contactId}": {
+      "schema": { "$ref": "#/entities/CobranzaContact" },
+      "description": "Chronological call, WhatsApp, and in-person contact log entries per debtor."
+    },
+    "/cobranzaPlans/{planId}": {
+      "schema": { "$ref": "#/entities/CobranzaPlan" },
+      "description": "Payment plan agreements and installment tracking per debtor."
     }
   }
 }

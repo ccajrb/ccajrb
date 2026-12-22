@@ -6,6 +6,16 @@ import {
   StudentDebtRecord,
   formatMxn,
 } from './cobranzaParser';
+import {
+  CHANNEL_LABELS,
+  CobranzaContact,
+  CobranzaPlan,
+  OUTCOME_LABELS,
+  PLAN_STATUS_META,
+  SnapshotComparison,
+  buildStudentKey,
+  formatShortDateEs,
+} from './cobranzaFirebaseService';
 
 function pdfSafe(text: string): string {
   return String(text || '')
@@ -16,6 +26,14 @@ function pdfSafe(text: string): string {
     .replace(/[^\x20-\xFF]/g, '');
 }
 
+const COMP_STATUS_LABELS: Record<SnapshotComparison['rows'][number]['status'], string> = {
+  liquido: 'Liquidó',
+  abono: 'Abonó',
+  igual: 'Sin cambio',
+  empeoro: 'Aumentó adeudo',
+  nuevo_deudor: 'Nuevo deudor',
+};
+
 export function exportCobranzaExcel(params: {
   allRecords: StudentDebtRecord[];
   filteredRecords: StudentDebtRecord[];
@@ -23,8 +41,21 @@ export function exportCobranzaExcel(params: {
   bySemester: GroupSummary[];
   bySchedule: GroupSummary[];
   filterLabel: string;
+  latestContactByKey?: Map<string, CobranzaContact>;
+  activePlanByKey?: Map<string, CobranzaPlan>;
+  cashierName?: string;
 }): void {
-  const { allRecords, filteredRecords, byGroup, bySemester, bySchedule, filterLabel } = params;
+  const {
+    allRecords,
+    filteredRecords,
+    byGroup,
+    bySemester,
+    bySchedule,
+    filterLabel,
+    latestContactByKey,
+    activePlanByKey,
+    cashierName,
+  } = params;
   const wb = XLSX.utils.book_new();
 
   // Hoja 1: Resumen Ejecutivo + Morosidad
@@ -37,6 +68,7 @@ export function exportCobranzaExcel(params: {
   const resumenRows: (string | number)[][] = [
     ['REPORTE EJECUTIVO DE COBRANZA Y MOROSIDAD'],
     ['Generado el', new Date().toLocaleString('es-MX')],
+    ['Cajera en turno', cashierName || 'No especificada'],
     ['Filtro activo en listado', filterLabel],
     [],
     ['INDICADOR GENERAL', 'VALOR'],
@@ -61,7 +93,6 @@ export function exportCobranzaExcel(params: {
   wsResumen['!cols'] = [{ wch: 34 }, { wch: 16 }, { wch: 24 }, { wch: 16 }];
   XLSX.utils.book_append_sheet(wb, wsResumen, 'Resumen');
 
-  // Helper para tablas por dimensión
   const makeDimSheet = (title: string, items: GroupSummary[]) => {
     const aoa: (string | number)[][] = [
       [title, 'Alumnos', 'Al corriente', 'Deudores', '% Morosidad', '1 sem', '2 sem', '3 sem', '4+ sem', 'Cobrado (MXN)', 'Saldo Pendiente (MXN)'],
@@ -91,28 +122,46 @@ export function exportCobranzaExcel(params: {
   XLSX.utils.book_append_sheet(wb, makeDimSheet('Semestre', bySemester), 'Por Semestre');
   XLSX.utils.book_append_sheet(wb, makeDimSheet('Horario', bySchedule), 'Por Horario');
 
-  // Hoja Detallada (filtrada)
+  // Hoja Detallada (con seguimiento y convenio cuando existen)
   const detailAoa: (string | number)[][] = [
-    ['Matrícula', 'Alumno', 'Grupo', 'Semestre', 'Horario', 'Teléfono', 'Estatus Morosidad', 'Semanas Atraso', 'Fecha Venc.', 'Total Cargos', 'Total Pagado', 'Saldo Pendiente'],
-    ...filteredRecords.map((r) => [
-      r.id,
-      r.student,
-      r.group,
-      r.semester,
-      r.schedule,
-      r.phone,
-      AGING_BUCKETS.find((b) => b.id === r.bucket)?.label || r.bucket,
-      r.weeksOverdue,
-      r.dueDateFormatted,
-      r.totalCharged,
-      r.totalPaid,
-      r.balance,
-    ]),
+    [
+      'Matrícula', 'Alumno', 'Grupo', 'Semestre', 'Horario', 'Teléfono',
+      'Estatus Morosidad', 'Semanas Atraso', 'Fecha Venc.', 'Total Cargos',
+      'Total Pagado', 'Saldo Pendiente', 'Últ. Contacto', 'Canal / Resultado',
+      'Notas / Qué se le dijo', 'Cajera', 'Plan de Pagos',
+    ],
+    ...filteredRecords.map((r) => {
+      const key = buildStudentKey(r.id, r.student);
+      const cnt = latestContactByKey?.get(key);
+      const pln = activePlanByKey?.get(key);
+      return [
+        r.id,
+        r.student,
+        r.group,
+        r.semester,
+        r.schedule,
+        r.phone,
+        AGING_BUCKETS.find((b) => b.id === r.bucket)?.label || r.bucket,
+        r.weeksOverdue,
+        r.dueDateFormatted,
+        r.totalCharged,
+        r.totalPaid,
+        r.balance,
+        cnt ? formatShortDateEs(cnt.contactDate) : '',
+        cnt ? `${CHANNEL_LABELS[cnt.channel]} · ${OUTCOME_LABELS[cnt.outcome]}` : '',
+        cnt ? cnt.notes : '',
+        cnt ? cnt.cashierName : '',
+        pln
+          ? `${PLAN_STATUS_META[pln.status].label} (${formatMxn(pln.downPaymentAmount)} + ${pln.weeksCount} sem de ${formatMxn(pln.weeklyAmount)})`
+          : '',
+      ];
+    }),
   ];
   const wsDetail = XLSX.utils.aoa_to_sheet(detailAoa);
   wsDetail['!cols'] = [
-    { wch: 12 }, { wch: 30 }, { wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 14 },
-    { wch: 16 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 16 },
+    { wch: 12 }, { wch: 28 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 13 },
+    { wch: 15 }, { wch: 12 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 15 },
+    { wch: 14 }, { wch: 26 }, { wch: 36 }, { wch: 18 }, { wch: 30 },
   ];
   XLSX.utils.book_append_sheet(wb, wsDetail, 'Listado Detallado');
 
@@ -125,8 +174,9 @@ export function exportCobranzaPdf(params: {
   filteredRecords: StudentDebtRecord[];
   byGroup: GroupSummary[];
   filterLabel: string;
+  cashierName?: string;
 }): void {
-  const { allRecords, filteredRecords, byGroup, filterLabel } = params;
+  const { allRecords, filteredRecords, byGroup, filterLabel, cashierName } = params;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
   const PAGE_W = 215.9;
   const PAGE_H = 279.4;
@@ -149,9 +199,10 @@ export function exportCobranzaPdf(params: {
     doc.setTextColor(255, 255, 255);
     doc.text(pdfSafe('REPORTE DE DEUDORES Y SALDOS PENDIENTES'), M, 9.5);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
+    doc.setFontSize(7.8);
     doc.setTextColor(186, 230, 224);
-    doc.text(pdfSafe(`${subtitle} | Generado: ${new Date().toLocaleString('es-MX')}`), M, 15.2);
+    const extra = cashierName ? ` | Cajera: ${cashierName}` : '';
+    doc.text(pdfSafe(`${subtitle}${extra} | Generado: ${new Date().toLocaleString('es-MX')}`), M, 15.2);
     return 27;
   };
 
@@ -168,7 +219,6 @@ export function exportCobranzaPdf(params: {
   const totalPaid = allRecords.reduce((s, r) => s + r.totalPaid, 0);
   const totalDebtors = allRecords.filter((r) => r.bucket !== 'al_corriente').length;
 
-  // KPI strip
   const boxW = (W - 9) / 4;
   const kpis = [
     { lbl: 'ALUMNOS TOTALES', val: String(allRecords.length), col: NAVY },
@@ -191,7 +241,6 @@ export function exportCobranzaPdf(params: {
   });
   y += 23;
 
-  // Morosidad por semanas
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
   doc.setTextColor(...NAVY);
@@ -230,7 +279,6 @@ export function exportCobranzaPdf(params: {
   });
   y += 7;
 
-  // Resumen por grupo
   ensureSpace(24);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
@@ -274,7 +322,6 @@ export function exportCobranzaPdf(params: {
   });
   y += 7;
 
-  // Listado filtrado
   ensureSpace(20);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9);
@@ -320,9 +367,319 @@ export function exportCobranzaPdf(params: {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
     doc.setTextColor(...MUTED);
-    doc.text(pdfSafe(`Reporte generado localmente · Página ${p} de ${totalPages}`), PAGE_W / 2, PAGE_H - 7, { align: 'center' });
+    doc.text(pdfSafe(`Reporte de cobranza · Página ${p} de ${totalPages}`), PAGE_W / 2, PAGE_H - 7, { align: 'center' });
   }
 
   const dateTag = new Date().toISOString().slice(0, 10);
   doc.save(`Reporte_Deudores_Cobranza_${dateTag}.pdf`);
+}
+
+export function exportComparisonExcel(cmp: SnapshotComparison): void {
+  const wb = XLSX.utils.book_new();
+  const resumen: (string | number)[][] = [
+    ['COMPARATIVA DE RECUPERACIÓN DE COBRANZA'],
+    ['Reporte base (anterior)', `${cmp.base.label} (${cmp.base.cutoffDate})`],
+    ['Reporte actual (reciente)', `${cmp.curr.label} (${cmp.curr.cutoffDate})`],
+    ['Cajera base', cmp.base.cashierName || '—'],
+    ['Cajera actual', cmp.curr.cashierName || '—'],
+    [],
+    ['INDICADOR', 'ANTERIOR', 'ACTUAL', 'DIFERENCIA'],
+    ['Saldo total pendiente (MXN)', cmp.base.totalBalance, cmp.curr.totalBalance, -cmp.netRecovered],
+    ['Deudores activos', cmp.base.debtorsCount, cmp.curr.debtorsCount, cmp.debtorsDelta],
+    ['% Morosidad', `${cmp.base.delinquencyPct}%`, `${cmp.curr.delinquencyPct}%`, `${cmp.delinquencyDelta}%`],
+    [],
+    ['RESUMEN DE MOVIMIENTOS', 'CANTIDAD'],
+    ['Variación neta de cartera (MXN recuperados)', cmp.netRecovered],
+    ['Total abonado por alumnos que bajaron saldo (MXN)', cmp.recoveredFromImproved],
+    ['Alumnos que liquidaron (al corriente)', cmp.paidOffCount],
+    ['Alumnos que abonaron parcialmente', cmp.partialCount],
+    ['Sin cambio', cmp.unchangedCount],
+    ['Aumentaron adeudo', cmp.worsenedCount],
+    ['Nuevos deudores', cmp.newDebtorsCount],
+  ];
+  const wsSum = XLSX.utils.aoa_to_sheet(resumen);
+  wsSum['!cols'] = [{ wch: 44 }, { wch: 24 }, { wch: 24 }, { wch: 18 }];
+  XLSX.utils.book_append_sheet(wb, wsSum, 'Resumen Comparativo');
+
+  const detail: (string | number)[][] = [
+    ['Matrícula', 'Alumno', 'Grupo', 'Teléfono', 'Estatus', 'Saldo Anterior', 'Saldo Actual', 'Recuperado / Dif.', 'Sem. Ant.', 'Sem. Act.'],
+    ...cmp.rows.map((r) => [
+      r.studentId,
+      r.studentName,
+      r.group,
+      r.phone,
+      COMP_STATUS_LABELS[r.status],
+      r.baseBalance,
+      r.currBalance,
+      r.delta,
+      r.baseWeeks,
+      r.currWeeks,
+    ]),
+  ];
+  const wsDet = XLSX.utils.aoa_to_sheet(detail);
+  wsDet['!cols'] = [
+    { wch: 12 }, { wch: 30 }, { wch: 10 }, { wch: 14 }, { wch: 16 },
+    { wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 10 }, { wch: 10 },
+  ];
+  XLSX.utils.book_append_sheet(wb, wsDet, 'Detalle por Alumno');
+
+  XLSX.writeFile(wb, `Comparativa_Cobranza_${cmp.base.cutoffDate}_vs_${cmp.curr.cutoffDate}.xlsx`);
+}
+
+export function exportComparisonPdf(cmp: SnapshotComparison): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const PAGE_W = 215.9;
+  const PAGE_H = 279.4;
+  const M = 14;
+  const W = PAGE_W - M * 2;
+  const MAX_Y = PAGE_H - 16;
+
+  const NAVY: [number, number, number] = [15, 31, 46];
+  const TEAL: [number, number, number] = [15, 118, 110];
+  const RED: [number, number, number] = [159, 18, 57];
+  const MUTED: [number, number, number] = [82, 99, 112];
+  const BG: [number, number, number] = [244, 246, 245];
+  const BORDER: [number, number, number] = [212, 220, 224];
+
+  const drawHeader = () => {
+    doc.setFillColor(...NAVY);
+    doc.rect(0, 0, PAGE_W, 21, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(12);
+    doc.setTextColor(255, 255, 255);
+    doc.text(pdfSafe('COMPARATIVA DE RECUPERACION DE COBRANZA'), M, 9.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(186, 230, 224);
+    doc.text(
+      pdfSafe(`${cmp.base.label} (${cmp.base.cutoffDate})  vs  ${cmp.curr.label} (${cmp.curr.cutoffDate})`),
+      M,
+      15.5
+    );
+    return 28;
+  };
+
+  let y = drawHeader();
+
+  const kpis = [
+    {
+      lbl: cmp.netRecovered >= 0 ? 'RECUPERADO NETO' : 'AUMENTO DE CARTERA',
+      val: formatMxn(Math.abs(cmp.netRecovered)),
+      col: cmp.netRecovered >= 0 ? TEAL : RED,
+    },
+    { lbl: 'LIQUIDARON', val: `${cmp.paidOffCount} alumnos`, col: TEAL },
+    { lbl: 'ABONARON', val: `${cmp.partialCount} alumnos`, col: TEAL },
+    { lbl: 'NUEVOS / EMPEORARON', val: `${cmp.newDebtorsCount} / ${cmp.worsenedCount}`, col: RED },
+  ];
+  const boxW = (W - 9) / 4;
+  kpis.forEach((k, i) => {
+    const bx = M + i * (boxW + 3);
+    doc.setFillColor(...BG);
+    doc.setDrawColor(...BORDER);
+    doc.roundedRect(bx, y, boxW, 17, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.2);
+    doc.setTextColor(...MUTED);
+    doc.text(pdfSafe(k.lbl), bx + 3, y + 5.5);
+    doc.setFontSize(10.5);
+    doc.setTextColor(...k.col);
+    doc.text(pdfSafe(k.val), bx + 3, y + 12.8);
+  });
+  y += 24;
+
+  doc.setFillColor(...NAVY);
+  doc.rect(M, y, W, 6.2, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(6.9);
+  doc.setTextColor(255, 255, 255);
+  doc.text('Alumno', M + 2, y + 4.3);
+  doc.text('Grupo', M + 74, y + 4.3);
+  doc.text('Estatus', M + 96, y + 4.3);
+  doc.text('Ant.', M + 134, y + 4.3, { align: 'right' });
+  doc.text('Actual', M + 158, y + 4.3, { align: 'right' });
+  doc.text('Recup./Dif.', PAGE_W - M - 2, y + 4.3, { align: 'right' });
+  y += 6.2;
+
+  cmp.rows.forEach((r, idx) => {
+    if (y + 5.5 > MAX_Y) {
+      doc.addPage();
+      y = drawHeader();
+    }
+    if (idx % 2 === 1) {
+      doc.setFillColor(...BG);
+      doc.rect(M, y, W, 5.2, 'F');
+    }
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...NAVY);
+    doc.text(pdfSafe(r.studentName).slice(0, 38), M + 2, y + 3.6);
+    doc.text(pdfSafe(r.group).slice(0, 10), M + 74, y + 3.6);
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...(r.delta > 0 ? TEAL : r.delta < 0 ? RED : MUTED));
+    doc.text(pdfSafe(COMP_STATUS_LABELS[r.status]), M + 96, y + 3.6);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(...NAVY);
+    doc.text(pdfSafe(formatMxn(r.baseBalance)), M + 134, y + 3.6, { align: 'right' });
+    doc.text(pdfSafe(formatMxn(r.currBalance)), M + 158, y + 3.6, { align: 'right' });
+    doc.setFont('helvetica', 'bold');
+    doc.setTextColor(...(r.delta > 0 ? TEAL : r.delta < 0 ? RED : MUTED));
+    const sign = r.delta > 0 ? '+' : '';
+    doc.text(pdfSafe(`${sign}${formatMxn(r.delta)}`), PAGE_W - M - 2, y + 3.6, { align: 'right' });
+    y += 5.2;
+  });
+
+  doc.save(`Comparativa_Cobranza_${cmp.base.cutoffDate}_vs_${cmp.curr.cutoffDate}.pdf`);
+}
+
+export function exportConvenioPdf(plan: CobranzaPlan): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const PAGE_W = 215.9;
+  const PAGE_H = 279.4;
+  const M = 16;
+  const W = PAGE_W - M * 2;
+  const NAVY: [number, number, number] = [15, 31, 46];
+  const TEAL: [number, number, number] = [15, 118, 110];
+  const MUTED: [number, number, number] = [82, 99, 112];
+  const BG: [number, number, number] = [244, 246, 245];
+  const BORDER: [number, number, number] = [212, 220, 224];
+
+  doc.setFillColor(...NAVY);
+  doc.rect(0, 0, PAGE_W, 24, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text('CONVENIO Y PLAN DE PAGOS DE COBRANZA', M, 11);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(186, 230, 224);
+  doc.text(pdfSafe(`Fecha del acuerdo: ${formatShortDateEs(plan.startDate)}  |  Estatus: ${PLAN_STATUS_META[plan.status].label}`), M, 18);
+
+  let y = 32;
+  doc.setFillColor(...BG);
+  doc.setDrawColor(...BORDER);
+  doc.roundedRect(M, y, W, 25, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(...NAVY);
+  doc.text(pdfSafe(plan.studentName), M + 4, y + 7);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...MUTED);
+  doc.text(
+    pdfSafe(`Matrícula: ${plan.studentId || 'N/A'}   |   Grupo: ${plan.group}   |   Semestre: ${plan.semester}`),
+    M + 4,
+    y + 13.5
+  );
+  doc.text(
+    pdfSafe(`Horario: ${plan.schedule}   |   Teléfono: ${plan.phone || 'N/A'}   |   Cajera: ${plan.cashierName || '—'}`),
+    M + 4,
+    y + 19.5
+  );
+  y += 32;
+
+  const boxW = (W - 9) / 4;
+  const stats = [
+    { lbl: 'DEUDA TOTAL', val: formatMxn(plan.originalDebt) },
+    { lbl: `ENGANCHE (${Math.round(plan.downPaymentPct)}%)`, val: formatMxn(plan.downPaymentAmount) },
+    { lbl: 'SALDO A DIFERIR', val: formatMxn(plan.remainingAmount) },
+    { lbl: `PAGO SEMANAL (${plan.weeksCount}x)`, val: formatMxn(plan.weeklyAmount) },
+  ];
+  stats.forEach((s, idx) => {
+    const bx = M + idx * (boxW + 3);
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(...TEAL);
+    doc.roundedRect(bx, y, boxW, 17, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.5);
+    doc.setTextColor(...MUTED);
+    doc.text(pdfSafe(s.lbl), bx + 3, y + 5.5);
+    doc.setFontSize(10.5);
+    doc.setTextColor(...NAVY);
+    doc.text(pdfSafe(s.val), bx + 3, y + 12.8);
+  });
+  y += 24;
+
+  if (plan.keepCurrentCondition && plan.conditionText) {
+    doc.setFillColor(254, 248, 232);
+    doc.setDrawColor(242, 213, 145);
+    const lines = doc.splitTextToSize(pdfSafe(`CONDICIÓN DEL ACUERDO: ${plan.conditionText}`), W - 8);
+    const h = Math.max(12, lines.length * 4.5 + 5);
+    doc.roundedRect(M, y, W, h, 1.5, 1.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.2);
+    doc.setTextColor(146, 64, 14);
+    doc.text(lines, M + 4, y + 6);
+    y += h + 6;
+  }
+
+  if (plan.agreementNotes) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(...NAVY);
+    doc.text('Acuerdo y observaciones:', M, y);
+    y += 4.5;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(...MUTED);
+    const noteLines = doc.splitTextToSize(pdfSafe(plan.agreementNotes), W);
+    doc.text(noteLines, M, y);
+    y += noteLines.length * 4.2 + 5;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(...NAVY);
+  doc.text('Calendario de pagos comprometidos', M, y);
+  y += 4;
+  doc.setFillColor(...NAVY);
+  doc.rect(M, y, W, 6.8, 'F');
+  doc.setFontSize(7.5);
+  doc.setTextColor(255, 255, 255);
+  doc.text('Concepto', M + 3, y + 4.7);
+  doc.text('Fecha límite', M + 68, y + 4.7);
+  doc.text('Monto', M + 114, y + 4.7, { align: 'right' });
+  doc.text('Estado / Fecha pago', M + 124, y + 4.7);
+  doc.text('Recibió', PAGE_W - M - 3, y + 4.7, { align: 'right' });
+  y += 6.8;
+
+  plan.installments.forEach((inst, i) => {
+    if (y + 6.5 > PAGE_H - 36) {
+      doc.addPage();
+      y = 20;
+    }
+    if (i % 2 === 1) {
+      doc.setFillColor(...BG);
+      doc.rect(M, y, W, 6, 'F');
+    }
+    doc.setFont('helvetica', inst.number === 0 ? 'bold' : 'normal');
+    doc.setFontSize(7.8);
+    doc.setTextColor(...NAVY);
+    doc.text(pdfSafe(inst.label), M + 3, y + 4.2);
+    doc.text(pdfSafe(formatShortDateEs(inst.dueDate)), M + 68, y + 4.2);
+    doc.text(pdfSafe(formatMxn(inst.amount)), M + 114, y + 4.2, { align: 'right' });
+    doc.setTextColor(...(inst.paid ? TEAL : MUTED));
+    doc.text(
+      pdfSafe(inst.paid ? `PAGADO (${formatShortDateEs(inst.paidDate)})` : 'Pendiente'),
+      M + 124,
+      y + 4.2
+    );
+    doc.setTextColor(...MUTED);
+    doc.text(pdfSafe(inst.paidByCashier || '—').slice(0, 18), PAGE_W - M - 3, y + 4.2, { align: 'right' });
+    doc.setDrawColor(...BORDER);
+    doc.line(M, y + 6, PAGE_W - M, y + 6);
+    y += 6;
+  });
+
+  const sigY = Math.max(y + 18, PAGE_H - 38);
+  doc.setDrawColor(...NAVY);
+  doc.line(M + 6, sigY, M + 78, sigY);
+  doc.line(PAGE_W - M - 78, sigY, PAGE_W - M - 6, sigY);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(...NAVY);
+  doc.text('Firma del Padre, Madre, Tutor o Alumno', M + 42, sigY + 5, { align: 'center' });
+  doc.text(pdfSafe(plan.cashierName || 'Firma de Cajera / Control Escolar'), PAGE_W - M - 42, sigY + 5, { align: 'center' });
+
+  const safeFile = plan.studentName.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 32);
+  doc.save(`Convenio_Pago_${safeFile}_${plan.startDate}.pdf`);
 }
