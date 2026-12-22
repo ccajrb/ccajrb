@@ -8,6 +8,8 @@ export interface ColumnMapping {
   student: string;
   id: string;
   phone: string;
+  tutorName: string;
+  tutorPhone: string;
   group: string;
   semester: string;
   schedule: string;
@@ -32,6 +34,8 @@ export interface StudentDebtRecord {
   student: string;
   id: string;
   phone: string;
+  tutorName?: string;
+  tutorPhone?: string;
   group: string;
   groupCode?: string;
   section?: string;
@@ -176,6 +180,13 @@ const HEADER_KEYWORDS = [
   'telefono',
   'celular',
   'whatsapp',
+  'tutor',
+  'padre',
+  'madre',
+  'papa',
+  'mama',
+  'responsable',
+  'acudiente',
   'colegiatura',
   'cuota',
 ];
@@ -462,7 +473,7 @@ export function autoDetectMapping(
       /\bnombre\b/,
       /\bcliente\b/,
     ],
-    [/grupo/, /seccion/, /escuela/, /plantel/, /carrera/, /tutor/, /padre/]
+    [/grupo/, /seccion/, /escuela/, /plantel/, /carrera/, /tutor/, /padre/, /madre/, /papa/, /mama/, /responsable/, /acudiente/, /emergencia/, /tel/, /cel/, /whats/]
   );
   const id = findBestHeader(headers, [
     /\bmatricula\b/,
@@ -472,14 +483,59 @@ export function autoDetectMapping(
     /\bid\b/,
     /\bcodigo\b/,
   ]);
-  const phone = findBestHeader(headers, [
-    /\bwhatsapp\b/,
-    /\bcelular\b/,
-    /\btelefono\b/,
-    /\btel\b/,
-    /\bmovil\b/,
-    /\bcontacto\b/,
-  ]);
+  const tutorExcludePhone = /tutor|padre|madre|papa|mama|responsable|acudiente|familiar|emergencia|alterno|casa|\b2\b/;
+  const phone =
+    findBestHeader(
+      headers,
+      [
+        /\b(tel|telefono|cel|celular|whatsapp|movil).*alumno\b/,
+        /\balumno.*(tel|telefono|cel|celular|whatsapp|movil)\b/,
+        /\bwhatsapp\b/,
+        /\bcelular\b/,
+        /\btelefono\b/,
+        /\btel\b/,
+        /\bmovil\b/,
+        /\bcontacto\b/,
+      ],
+      [tutorExcludePhone]
+    ) || '';
+  const tutorPhone = findBestHeader(
+    headers,
+    [
+      /\b(tel|telefono|cel|celular|whatsapp|movil|contacto).*(tutor|padre|madre|papa|mama|responsable|acudiente|familiar)\b/,
+      /\b(tutor|padre|madre|papa|mama|responsable|acudiente|familiar).*(tel|telefono|cel|celular|whatsapp|movil|contacto)\b/,
+      /\b(tel|telefono|cel|celular|whatsapp).*(emergencia|alterno|casa)\b/,
+      /\btelefono\s*2\b/,
+      /\btel\s*2\b/,
+      /\bcelular\s*2\b/,
+      /\bcel\s*2\b/,
+    ],
+    phone ? [new RegExp(`^${normalizeText(phone)}$`)] : undefined
+  );
+  const tutorName = findBestHeader(
+    headers,
+    [
+      /\bnombre.*(tutor|padre|madre|papa|mama|responsable|acudiente|familiar)\b/,
+      /\b(tutor|padre|madre|papa|mama|responsable|acudiente).*nombre\b/,
+      /\bpadre de familia\b/,
+      /\btutor legal\b/,
+      /\btutor\b/,
+      /\bpadre\b/,
+      /\bmadre\b/,
+      /\bpapa\b/,
+      /\bmama\b/,
+      /\bresponsable\b/,
+      /\bacudiente\b/,
+    ],
+    [/tel/, /cel/, /whats/, /phone/, /movil/, /correo/, /email/, /numero/, /ocupacion/, /empresa/, /direccion/]
+  );
+  const resolvedPhone =
+    phone ||
+    findBestHeader(
+      headers,
+      [/\bwhatsapp\b/, /\bcelular\b/, /\btelefono\b/, /\btel\b/, /\bmovil\b/, /\bcontacto\b/],
+      tutorPhone ? [new RegExp(`^${normalizeText(tutorPhone)}$`)] : undefined
+    );
   const groupByHeader = findBestHeader(headers, [
     /\bgrupo.*seccion\b/,
     /\bseccion.*grupo\b/,
@@ -490,14 +546,16 @@ export function autoDetectMapping(
     /\bclase\b/,
     /\bcohorte\b/,
   ]);
-  const usedForOther = new Set([student, id, phone].filter(Boolean));
+  const usedForOther = new Set([student, id, resolvedPhone, tutorName, tutorPhone].filter(Boolean));
   const groupByContent = detectGroupColumnByContent(headers, rows, usedForOther);
   const group = groupByContent || groupByHeader;
 
   return {
     student,
     id,
-    phone,
+    phone: resolvedPhone,
+    tutorName,
+    tutorPhone,
     group,
     semester: findBestHeader(headers, [
       /\bsemestre\b/,
@@ -688,6 +746,8 @@ export function processRecords(
     const student = String(mapping.student ? row[mapping.student] ?? '' : '').trim() || `Alumno #${idx + 1}`;
     const id = String(mapping.id ? row[mapping.id] ?? '' : '').trim();
     const phone = String(mapping.phone ? row[mapping.phone] ?? '' : '').replace(/\D/g, '');
+    const tutorName = String(mapping.tutorName ? row[mapping.tutorName] ?? '' : '').trim();
+    const tutorPhone = String(mapping.tutorPhone ? row[mapping.tutorPhone] ?? '' : '').replace(/\D/g, '');
     const rawGroupCell = String(mapping.group ? row[mapping.group] ?? '' : '').trim();
     const parsedGroup = parseGroupSectionLabel(rawGroupCell);
     const group = parsedGroup.matched ? parsedGroup.normalized : rawGroupCell || 'Sin grupo';
@@ -759,6 +819,8 @@ export function processRecords(
       student,
       id,
       phone,
+      tutorName,
+      tutorPhone,
       group,
       groupCode: parsedGroup.matched ? parsedGroup.groupCode : group,
       section: parsedGroup.matched ? parsedGroup.section : '',
@@ -831,6 +893,21 @@ export function formatMxn(amount: number): string {
     currency: 'MXN',
     maximumFractionDigits: 2,
   }).format(amount);
+}
+
+export function formatPhoneDisplay(raw?: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) {
+    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
+  }
+  if (digits.length === 12 && digits.startsWith('52')) {
+    return `${digits.slice(2, 5)} ${digits.slice(5, 8)} ${digits.slice(8)}`;
+  }
+  if (digits.length === 13 && digits.startsWith('521')) {
+    return `${digits.slice(3, 6)} ${digits.slice(6, 9)} ${digits.slice(9)}`;
+  }
+  return digits;
 }
 
 export function buildDemoSheetData(): RawSheetData {

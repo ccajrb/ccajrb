@@ -95,7 +95,9 @@ const MAPPING_FIELDS: { key: keyof ColumnMapping; label: string; required?: bool
   { key: 'dueDate', label: 'Fecha de vencimiento / último pago' },
   { key: 'totalCharged', label: 'Total cargos / importe' },
   { key: 'totalPaid', label: 'Total pagado / abonado' },
-  { key: 'phone', label: 'Teléfono / WhatsApp' },
+  { key: 'phone', label: 'Teléfono / WhatsApp del alumno' },
+  { key: 'tutorName', label: 'Nombre del padre / tutor' },
+  { key: 'tutorPhone', label: 'Teléfono del padre / tutor' },
   { key: 'id', label: 'Matrícula / ID' },
 ];
 
@@ -168,6 +170,8 @@ export const CobranzaApp: React.FC = () => {
     student: '',
     id: '',
     phone: '',
+    tutorName: '',
+    tutorPhone: '',
     group: '',
     semester: '',
     schedule: '',
@@ -512,7 +516,7 @@ export const CobranzaApp: React.FC = () => {
       }
       if (Number.isFinite(minB) && minB > 0 && r.balance < minB) return false;
       if (q) {
-        const hay = `${r.student} ${r.id} ${r.group} ${r.groupCode || ''} ${r.section || ''} ${r.groupStartDate || ''} ${r.semester} ${r.schedule}`.toLowerCase();
+        const hay = `${r.student} ${r.id} ${r.phone || ''} ${r.tutorName || ''} ${r.tutorPhone || ''} ${r.group} ${r.groupCode || ''} ${r.section || ''} ${r.groupStartDate || ''} ${r.semester} ${r.schedule}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;

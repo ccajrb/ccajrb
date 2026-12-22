@@ -5,6 +5,7 @@ import {
   GroupSummary,
   StudentDebtRecord,
   formatMxn,
+  formatPhoneDisplay,
 } from './cobranzaParser';
 import {
   CHANNEL_LABELS,
@@ -125,7 +126,8 @@ export function exportCobranzaExcel(params: {
   // Hoja Detallada (con seguimiento y convenio cuando existen)
   const detailAoa: (string | number)[][] = [
     [
-      'Matrícula', 'Alumno', 'Grupo', 'Semestre', 'Horario', 'Teléfono',
+      'Matrícula', 'Alumno', 'Grupo', 'Semestre', 'Horario', 'Tel. Alumno',
+      'Padre / Tutor', 'Tel. Padre / Tutor',
       'Estatus Morosidad', 'Semanas Atraso', 'Fecha Venc.', 'Total Cargos',
       'Total Pagado', 'Saldo Pendiente', 'Últ. Contacto', 'Canal / Resultado',
       'Notas / Qué se le dijo', 'Cajera', 'Plan de Pagos',
@@ -140,7 +142,9 @@ export function exportCobranzaExcel(params: {
         r.group,
         r.semester,
         r.schedule,
-        r.phone,
+        formatPhoneDisplay(r.phone),
+        r.tutorName || '',
+        formatPhoneDisplay(r.tutorPhone),
         AGING_BUCKETS.find((b) => b.id === r.bucket)?.label || r.bucket,
         r.weeksOverdue,
         r.dueDateFormatted,
@@ -159,7 +163,8 @@ export function exportCobranzaExcel(params: {
   ];
   const wsDetail = XLSX.utils.aoa_to_sheet(detailAoa);
   wsDetail['!cols'] = [
-    { wch: 12 }, { wch: 28 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 13 },
+    { wch: 12 }, { wch: 30 }, { wch: 22 }, { wch: 14 }, { wch: 12 }, { wch: 15 },
+    { wch: 30 }, { wch: 16 },
     { wch: 15 }, { wch: 12 }, { wch: 13 }, { wch: 13 }, { wch: 13 }, { wch: 15 },
     { wch: 14 }, { wch: 26 }, { wch: 36 }, { wch: 18 }, { wch: 30 },
   ];
@@ -698,6 +703,7 @@ export function exportGroupListsPdf(params: {
   cashierName?: string;
   onePerPage: boolean;
   showPhone: boolean;
+  showTutor?: boolean;
   showBalance: boolean;
   showTracking: boolean;
   showManualCols: boolean;
@@ -712,6 +718,7 @@ export function exportGroupListsPdf(params: {
     cashierName,
     onePerPage,
     showPhone,
+    showTutor = false,
     showBalance,
     showTracking,
     showManualCols,
@@ -722,7 +729,7 @@ export function exportGroupListsPdf(params: {
 
   if (groups.length === 0) return;
 
-  const useLandscape = showManualCols || (showTracking && showPhone && showBalance);
+  const useLandscape = showTutor || showManualCols || (showTracking && showPhone && showBalance);
   const doc = new jsPDF({
     orientation: useLandscape ? 'landscape' : 'portrait',
     unit: 'mm',
@@ -730,7 +737,7 @@ export function exportGroupListsPdf(params: {
   });
   const PAGE_W = useLandscape ? 279.4 : 215.9;
   const PAGE_H = useLandscape ? 215.9 : 279.4;
-  const M = 11;
+  const M = 10;
   const W = PAGE_W - M * 2;
   const MAX_Y = PAGE_H - 14;
 
@@ -744,14 +751,18 @@ export function exportGroupListsPdf(params: {
   // Dynamic column layout summing to W
   const colDefs: { key: string; label: string; width: number; align?: 'left' | 'right' | 'center' }[] = [
     { key: 'num', label: '#', width: 7, align: 'center' },
-    { key: 'student', label: 'Alumno', width: 52 },
-    { key: 'bucket', label: 'Atraso', width: 16, align: 'center' },
+    { key: 'student', label: 'Alumno (nombre completo)', width: 52 },
   ];
-  if (showPhone) colDefs.push({ key: 'phone', label: 'Teléfono', width: 24 });
-  if (showBalance) colDefs.push({ key: 'balance', label: 'Saldo', width: 21, align: 'right' });
-  if (showTracking) colDefs.push({ key: 'tracking', label: 'Últ. seguimiento / Plan', width: 42 });
+  if (showPhone) colDefs.push({ key: 'phone', label: 'Tel. Alumno', width: 24 });
+  if (showTutor) {
+    colDefs.push({ key: 'tutorName', label: 'Padre / Tutor', width: 46 });
+    colDefs.push({ key: 'tutorPhone', label: 'Tel. Tutor', width: 24 });
+  }
+  colDefs.push({ key: 'bucket', label: 'Atraso', width: 15, align: 'center' });
+  if (showBalance) colDefs.push({ key: 'balance', label: 'Saldo', width: 20, align: 'right' });
+  if (showTracking) colDefs.push({ key: 'tracking', label: 'Últ. seg. / Plan', width: 32 });
   if (showManualCols) {
-    colDefs.push({ key: 'invited', label: 'Fecha / Inv.', width: 20, align: 'center' });
+    colDefs.push({ key: 'invited', label: 'Fecha/Inv.', width: 18, align: 'center' });
     colDefs.push({ key: 'notes', label: 'Observaciones / Acuerdo', width: 32 });
   }
 
@@ -842,7 +853,7 @@ export function exportGroupListsPdf(params: {
 
     y = drawTableHeader(y);
 
-    const rowH = showManualCols ? 8.5 : 6.4;
+    const baseRowH = showManualCols ? 9.5 : 6.8;
     if (grp.students.length === 0) {
       doc.setFont('helvetica', 'italic');
       doc.setFontSize(7.5);
@@ -851,6 +862,42 @@ export function exportGroupListsPdf(params: {
       y += 9;
     } else {
       grp.students.forEach((r, idx) => {
+        const studentCol = colDefs.find((c) => c.key === 'student');
+        const tutorCol = colDefs.find((c) => c.key === 'tutorName');
+        const trackCol = colDefs.find((c) => c.key === 'tracking');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(6.6);
+        const studentLines = doc.splitTextToSize(
+          pdfSafe(r.student),
+          Math.max(12, (studentCol?.width || 40) - 2.6)
+        ) as string[];
+        doc.setFont('helvetica', 'normal');
+        const tutorLines =
+          showTutor && r.tutorName
+            ? (doc.splitTextToSize(
+                pdfSafe(r.tutorName),
+                Math.max(12, (tutorCol?.width || 36) - 2.6)
+              ) as string[])
+            : [];
+        const bShort = AGING_BUCKETS.find((b) => b.id === r.bucket)?.shortLabel || '';
+        const key = buildStudentKey(r.id, r.student);
+        const cnt = latestContactByKey?.get(key);
+        const pln = activePlanByKey?.get(key);
+        const trackParts: string[] = [];
+        if (cnt) trackParts.push(`${formatShortDateEs(cnt.contactDate)} ${CHANNEL_LABELS[cnt.channel]}`);
+        if (pln) trackParts.push(`Plan: ${PLAN_STATUS_META[pln.status].label}`);
+        doc.setFontSize(5.9);
+        const trackLines =
+          showTracking && trackParts.length > 0
+            ? (doc.splitTextToSize(
+                pdfSafe(trackParts.join(' | ')),
+                Math.max(10, (trackCol?.width || 24) - 2.6)
+              ) as string[])
+            : [];
+
+        const maxLines = Math.max(1, studentLines.length, tutorLines.length, trackLines.length);
+        const rowH = Math.max(baseRowH, maxLines * 3.1 + 3.2);
+
         if (y + rowH > MAX_Y) {
           doc.addPage();
           y = drawPageHeader(grp, true);
@@ -863,68 +910,91 @@ export function exportGroupListsPdf(params: {
         doc.setDrawColor(...BORDER);
         doc.rect(M, y, W, rowH);
 
-        const bShort = AGING_BUCKETS.find((b) => b.id === r.bucket)?.shortLabel || '';
-        const key = buildStudentKey(r.id, r.student);
-        const cnt = latestContactByKey?.get(key);
-        const pln = activePlanByKey?.get(key);
-        const trackParts: string[] = [];
-        if (cnt) trackParts.push(`${formatShortDateEs(cnt.contactDate)} ${CHANNEL_LABELS[cnt.channel]}`);
-        if (pln) trackParts.push(`Plan: ${PLAN_STATUS_META[pln.status].label}`);
-
         let x = M;
-        const textY = y + rowH / 2 + 1.1;
+        const singleTextY = y + rowH / 2 + 1;
         colDefs.forEach((c) => {
           doc.setDrawColor(...BORDER);
           doc.line(x, y, x, y + rowH);
-          const maxChars = Math.max(6, Math.floor(c.width / 1.65));
-          let cellText = '';
           doc.setFont('helvetica', 'normal');
-          doc.setFontSize(6.9);
+          doc.setFontSize(6.6);
           doc.setTextColor(...NAVY);
+
+          const tx =
+            c.align === 'right'
+              ? x + c.width - 1.4
+              : c.align === 'center'
+                ? x + c.width / 2
+                : x + 1.4;
 
           switch (c.key) {
             case 'num':
-              cellText = String(idx + 1);
               doc.setTextColor(...MUTED);
+              doc.text(String(idx + 1), tx, singleTextY, { align: 'center' });
               break;
-            case 'student':
-              cellText = r.student;
+            case 'student': {
               doc.setFont('helvetica', 'bold');
+              doc.setFontSize(6.6);
+              doc.setTextColor(...NAVY);
+              const startY = y + (rowH - studentLines.length * 3.0) / 2 + 2.2;
+              doc.text(studentLines, x + 1.4, startY);
+              break;
+            }
+            case 'phone':
+              doc.setFontSize(6.5);
+              doc.text(pdfSafe(formatPhoneDisplay(r.phone) || '—'), x + 1.4, singleTextY);
+              break;
+            case 'tutorName': {
+              if (tutorLines.length > 0) {
+                doc.setFont('helvetica', 'normal');
+                doc.setFontSize(6.5);
+                doc.setTextColor(...NAVY);
+                const startY = y + (rowH - tutorLines.length * 3.0) / 2 + 2.2;
+                doc.text(tutorLines, x + 1.4, startY);
+              } else {
+                doc.setDrawColor(160, 174, 184);
+                doc.setLineDashPattern([0.8, 0.8], 0);
+                doc.line(x + 1.5, y + rowH - 2.2, x + c.width - 1.5, y + rowH - 2.2);
+                doc.setLineDashPattern([], 0);
+              }
+              break;
+            }
+            case 'tutorPhone':
+              if (r.tutorPhone) {
+                doc.setFontSize(6.5);
+                doc.setTextColor(...NAVY);
+                doc.text(pdfSafe(formatPhoneDisplay(r.tutorPhone)), x + 1.4, singleTextY);
+              } else {
+                doc.setDrawColor(160, 174, 184);
+                doc.setLineDashPattern([0.8, 0.8], 0);
+                doc.line(x + 1.5, y + rowH - 2.2, x + c.width - 1.5, y + rowH - 2.2);
+                doc.setLineDashPattern([], 0);
+              }
               break;
             case 'bucket':
-              cellText = r.bucket === 'al_corriente' ? 'Corriente' : bShort;
               doc.setFont('helvetica', 'bold');
+              doc.setFontSize(6.5);
               doc.setTextColor(...(r.bucket === 'al_corriente' ? TEAL : RED));
-              break;
-            case 'phone':
-              cellText = r.phone || '—';
+              doc.text(pdfSafe(r.bucket === 'al_corriente' ? 'Corr.' : bShort), tx, singleTextY, {
+                align: 'center',
+              });
               break;
             case 'balance':
-              cellText = formatMxn(r.balance);
               doc.setFont('helvetica', 'bold');
+              doc.setFontSize(6.6);
               doc.setTextColor(...(r.balance > 0 ? RED : TEAL));
+              doc.text(pdfSafe(formatMxn(r.balance)), tx, singleTextY, { align: 'right' });
               break;
             case 'tracking':
-              cellText = trackParts.join(' | ');
-              doc.setFontSize(6.2);
-              doc.setTextColor(...MUTED);
+              if (trackLines.length > 0) {
+                doc.setFontSize(5.9);
+                doc.setTextColor(...MUTED);
+                const startY = y + (rowH - trackLines.length * 2.7) / 2 + 2;
+                doc.text(trackLines, x + 1.4, startY);
+              }
               break;
             case 'invited':
             case 'notes':
-              cellText = '';
               break;
-          }
-
-          if (cellText) {
-            const tx =
-              c.align === 'right'
-                ? x + c.width - 1.5
-                : c.align === 'center'
-                  ? x + c.width / 2
-                  : x + 1.5;
-            doc.text(pdfSafe(cellText).slice(0, maxChars), tx, textY, {
-              align: c.align || 'left',
-            });
           }
           x += c.width;
         });

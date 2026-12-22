@@ -12,6 +12,7 @@ import {
   GroupSummary,
   StudentDebtRecord,
   formatMxn,
+  formatPhoneDisplay,
 } from '../utils/cobranzaParser';
 import {
   CHANNEL_LABELS,
@@ -68,6 +69,7 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
   const [sortMode, setSortMode] = useState<GroupSortMode>('severity');
   const [onePerPage, setOnePerPage] = useState(true);
   const [showPhone, setShowPhone] = useState(true);
+  const [showTutor, setShowTutor] = useState(true);
   const [showBalance, setShowBalance] = useState(true);
   const [showTracking, setShowTracking] = useState(true);
   const [showManualCols, setShowManualCols] = useState(true);
@@ -220,6 +222,7 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
       cashierName,
       onePerPage,
       showPhone,
+      showTutor,
       showBalance,
       showTracking,
       showManualCols,
@@ -530,7 +533,16 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
               onChange={(e) => setShowPhone(e.target.checked)}
               className="accent-[#0F766E] w-3.5 h-3.5 cursor-pointer"
             />
-            <span>Teléfono</span>
+            <span>Tel. alumno</span>
+          </label>
+          <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
+            <input
+              type="checkbox"
+              checked={showTutor}
+              onChange={(e) => setShowTutor(e.target.checked)}
+              className="accent-[#0F766E] w-3.5 h-3.5 cursor-pointer"
+            />
+            <span>Padre / Tutor y su teléfono</span>
           </label>
           <label className="inline-flex items-center gap-2 cursor-pointer font-medium">
             <input
@@ -624,30 +636,44 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                 <table className="w-full border-collapse text-xs text-left">
                   <thead>
                     <tr className="bg-[#F4F6F5] border-b border-[#0F1F2E] text-[#0F1F2E] font-mono text-[10px] uppercase">
-                      <th className="px-2.5 py-2 border-r border-[#DCE3E5] text-center w-9">#</th>
-                      <th className="px-3 py-2 border-r border-[#DCE3E5]">Alumno</th>
-                      <th className="px-2.5 py-2 border-r border-[#DCE3E5] text-center w-20">
-                        Atraso
+                      <th className="px-2 py-2 border-r border-[#DCE3E5] text-center w-8">#</th>
+                      <th className="px-2.5 py-2 border-r border-[#DCE3E5] min-w-[165px]">
+                        Alumno (nombre completo)
                       </th>
                       {showPhone && (
-                        <th className="px-2.5 py-2 border-r border-[#DCE3E5] w-28">Teléfono</th>
+                        <th className="px-2 py-2 border-r border-[#DCE3E5] whitespace-nowrap w-28">
+                          Tel. Alumno
+                        </th>
                       )}
+                      {showTutor && (
+                        <>
+                          <th className="px-2.5 py-2 border-r border-[#DCE3E5] min-w-[160px]">
+                            Padre / Tutor (nombre completo)
+                          </th>
+                          <th className="px-2 py-2 border-r border-[#DCE3E5] whitespace-nowrap w-28">
+                            Tel. Padre / Tutor
+                          </th>
+                        </>
+                      )}
+                      <th className="px-2 py-2 border-r border-[#DCE3E5] text-center w-16">
+                        Atraso
+                      </th>
                       {showBalance && (
-                        <th className="px-2.5 py-2 border-r border-[#DCE3E5] text-right w-24">
+                        <th className="px-2 py-2 border-r border-[#DCE3E5] text-right w-24">
                           Saldo
                         </th>
                       )}
                       {showTracking && (
-                        <th className="px-2.5 py-2 border-r border-[#DCE3E5] w-44">
+                        <th className="px-2 py-2 border-r border-[#DCE3E5] w-36">
                           Últ. seguimiento / Plan
                         </th>
                       )}
                       {showManualCols && (
                         <>
-                          <th className="px-2.5 py-2 border-r border-[#DCE3E5] text-center w-24">
+                          <th className="px-2 py-2 border-r border-[#DCE3E5] text-center w-20">
                             Fecha / Inv.
                           </th>
-                          <th className="px-2.5 py-2 w-48">Observaciones / Acuerdo</th>
+                          <th className="px-2 py-2 min-w-[130px]">Observaciones / Acuerdo</th>
                         </>
                       )}
                     </tr>
@@ -659,6 +685,7 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                           colSpan={
                             3 +
                             (showPhone ? 1 : 0) +
+                            (showTutor ? 2 : 0) +
                             (showBalance ? 1 : 0) +
                             (showTracking ? 1 : 0) +
                             (showManualCols ? 2 : 0)
@@ -674,16 +701,18 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                         const key = buildStudentKey(r.id, r.student);
                         const cnt = latestContactByKey.get(key);
                         const pln = activePlanByKey.get(key);
+                        const studentPhoneFmt = formatPhoneDisplay(r.phone);
+                        const tutorPhoneFmt = formatPhoneDisplay(r.tutorPhone);
                         return (
                           <tr
                             key={`${r.rowNum}-${r.student}`}
                             className={`break-inside-avoid ${idx % 2 === 1 ? 'bg-[#FAFBFA]' : 'bg-white'}`}
                           >
-                            <td className="px-2.5 py-2 border-r border-[#DCE3E5] text-center text-[#64748B] font-mono text-[11px]">
+                            <td className="px-2 py-2 border-r border-[#DCE3E5] text-center text-[#64748B] font-mono text-[11px]">
                               {idx + 1}
                             </td>
-                            <td className="px-3 py-2 border-r border-[#DCE3E5]">
-                              <div className="font-semibold text-[#0F1F2E] leading-snug">
+                            <td className="px-2.5 py-2 border-r border-[#DCE3E5]">
+                              <div className="font-semibold text-[#0F1F2E] leading-snug whitespace-normal break-words">
                                 {r.student}
                               </div>
                               {(r.id || r.schedule) && (
@@ -694,7 +723,44 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                                 </div>
                               )}
                             </td>
-                            <td className="px-2.5 py-2 border-r border-[#DCE3E5] text-center whitespace-nowrap">
+                            {showPhone && (
+                              <td className="px-2 py-2 border-r border-[#DCE3E5] font-mono text-[11px] text-[#0F1F2E] whitespace-nowrap">
+                                {studentPhoneFmt ? (
+                                  <a
+                                    href={`tel:${r.phone}`}
+                                    className="hover:text-[#0F766E] hover:underline print:no-underline"
+                                  >
+                                    {studentPhoneFmt}
+                                  </a>
+                                ) : (
+                                  <div className="h-4 border-b border-dotted border-[#94A3B8]" />
+                                )}
+                              </td>
+                            )}
+                            {showTutor && (
+                              <>
+                                <td className="px-2.5 py-2 border-r border-[#DCE3E5] text-[#0F1F2E] leading-snug whitespace-normal break-words">
+                                  {r.tutorName ? (
+                                    <span className="font-medium">{r.tutorName}</span>
+                                  ) : (
+                                    <div className="h-4 border-b border-dotted border-[#94A3B8]" />
+                                  )}
+                                </td>
+                                <td className="px-2 py-2 border-r border-[#DCE3E5] font-mono text-[11px] text-[#0F1F2E] whitespace-nowrap">
+                                  {tutorPhoneFmt ? (
+                                    <a
+                                      href={`tel:${r.tutorPhone}`}
+                                      className="font-semibold text-[#0F766E] hover:underline print:text-[#0F1F2E] print:no-underline"
+                                    >
+                                      {tutorPhoneFmt}
+                                    </a>
+                                  ) : (
+                                    <div className="h-4 border-b border-dotted border-[#94A3B8]" />
+                                  )}
+                                </td>
+                              </>
+                            )}
+                            <td className="px-2 py-2 border-r border-[#DCE3E5] text-center whitespace-nowrap">
                               <span
                                 className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold border ${
                                   bucket
@@ -707,14 +773,9 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                                   : bucket?.shortLabel || r.bucket}
                               </span>
                             </td>
-                            {showPhone && (
-                              <td className="px-2.5 py-2 border-r border-[#DCE3E5] font-mono text-[11px] text-[#3C505A] whitespace-nowrap">
-                                {r.phone || '—'}
-                              </td>
-                            )}
                             {showBalance && (
                               <td
-                                className={`px-2.5 py-2 border-r border-[#DCE3E5] text-right font-mono font-bold whitespace-nowrap ${
+                                className={`px-2 py-2 border-r border-[#DCE3E5] text-right font-mono font-bold whitespace-nowrap ${
                                   r.balance > 0 ? 'text-[#9F1239]' : 'text-[#0F766E]'
                                 }`}
                               >
@@ -722,7 +783,7 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                               </td>
                             )}
                             {showTracking && (
-                              <td className="px-2.5 py-2 border-r border-[#DCE3E5] text-[10px] text-[#4C6069] leading-tight">
+                              <td className="px-2 py-2 border-r border-[#DCE3E5] text-[10px] text-[#4C6069] leading-tight">
                                 {cnt ? (
                                   <div>
                                     <span className="font-semibold text-[#0F1F2E]">
@@ -741,10 +802,10 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                             )}
                             {showManualCols && (
                               <>
-                                <td className="px-2.5 py-3 border-r border-[#DCE3E5] align-bottom">
+                                <td className="px-2 py-3 border-r border-[#DCE3E5] align-bottom">
                                   <div className="h-4 border-b border-dotted border-[#94A3B8]" />
                                 </td>
-                                <td className="px-2.5 py-3 align-bottom">
+                                <td className="px-2 py-3 align-bottom">
                                   <div className="h-4 border-b border-dotted border-[#94A3B8]" />
                                 </td>
                               </>
@@ -758,12 +819,12 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                     <tfoot>
                       <tr className="bg-[#F4F6F5] border-t-2 border-[#0F1F2E] font-bold text-xs tabular-nums">
                         <td
-                          colSpan={3 + (showPhone ? 1 : 0)}
+                          colSpan={3 + (showPhone ? 1 : 0) + (showTutor ? 2 : 0)}
                           className="px-3 py-2 text-[#0F1F2E]"
                         >
                           Subtotal grupo {grp.groupLabel} ({grp.students.length} alumno(s))
                         </td>
-                        <td className="px-2.5 py-2 text-right font-mono text-[#9F1239] whitespace-nowrap">
+                        <td className="px-2 py-2 text-right font-mono text-[#9F1239] whitespace-nowrap">
                           {formatMxn(grp.totalGroupBalance)}
                         </td>
                         {(showTracking || showManualCols) && (
