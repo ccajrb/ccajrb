@@ -194,6 +194,7 @@ export const CobranzaApp: React.FC = () => {
   const [viewTab, setViewTab] = useState<ViewTab>('listado');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('deudores');
   const [groupFilter, setGroupFilter] = useState<string>('Todos');
+  const [groupCodeFilter, setGroupCodeFilter] = useState<string>('Todos');
   const [semesterFilter, setSemesterFilter] = useState<string>('Todos');
   const [scheduleFilter, setScheduleFilter] = useState<string>('Todos');
   const [minBalance, setMinBalance] = useState<string>('');
@@ -376,11 +377,12 @@ export const CobranzaApp: React.FC = () => {
   };
 
   const applySheetData = (data: RawSheetData, preserveSaved: boolean) => {
-    const detected = autoDetectMapping(data.headers);
+    const detected = autoDetectMapping(data.headers, data.rows);
     const nextMap = preserveSaved ? mergeMappingWithHeaders(data.headers, detected) : detected;
     setSheetData(data);
     setMapping(nextMap);
     setGroupFilter('Todos');
+    setGroupCodeFilter('Todos');
     setSemesterFilter('Todos');
     setScheduleFilter('Todos');
     setSearchQuery('');
@@ -446,27 +448,59 @@ export const CobranzaApp: React.FC = () => {
     });
   }, [sheetData, mapping, agingMode, cutoffDateStr, weeklyFee]);
 
-  const uniqueGroups = useMemo(
-    () => Array.from(new Set(allRecords.map((r) => r.group))).sort(),
+  const uniqueGroupCodes = useMemo(
+    () =>
+      Array.from(
+        new Set(allRecords.map((r) => r.groupCode || r.group).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })),
     [allRecords]
   );
+  const showGroupCodeFilter = useMemo(
+    () => uniqueGroupCodes.length > 0 && uniqueGroupCodes.some((c) => allRecords.some((r) => (r.groupCode || r.group) === c && r.group !== c)),
+    [uniqueGroupCodes, allRecords]
+  );
   const uniqueSemesters = useMemo(
-    () => Array.from(new Set(allRecords.map((r) => r.semester))).sort(),
+    () =>
+      Array.from(new Set(allRecords.map((r) => r.semester))).sort((a, b) =>
+        a.localeCompare(b, 'es', { numeric: true })
+      ),
     [allRecords]
   );
   const uniqueSchedules = useMemo(
-    () => Array.from(new Set(allRecords.map((r) => r.schedule))).sort(),
+    () =>
+      Array.from(new Set(allRecords.map((r) => r.schedule))).sort((a, b) =>
+        a.localeCompare(b, 'es', { numeric: true })
+      ),
     [allRecords]
+  );
+  const uniqueGroups = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          allRecords
+            .filter((r) => {
+              if (groupCodeFilter !== 'Todos' && (r.groupCode || r.group) !== groupCodeFilter) {
+                return false;
+              }
+              if (semesterFilter !== 'Todos' && r.semester !== semesterFilter) return false;
+              if (scheduleFilter !== 'Todos' && r.schedule !== scheduleFilter) return false;
+              return true;
+            })
+            .map((r) => r.group)
+        )
+      ).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })),
+    [allRecords, groupCodeFilter, semesterFilter, scheduleFilter]
   );
 
   const scopedRecords = useMemo(() => {
     return allRecords.filter((r) => {
+      if (groupCodeFilter !== 'Todos' && (r.groupCode || r.group) !== groupCodeFilter) return false;
       if (groupFilter !== 'Todos' && r.group !== groupFilter) return false;
       if (semesterFilter !== 'Todos' && r.semester !== semesterFilter) return false;
       if (scheduleFilter !== 'Todos' && r.schedule !== scheduleFilter) return false;
       return true;
     });
-  }, [allRecords, groupFilter, semesterFilter, scheduleFilter]);
+  }, [allRecords, groupCodeFilter, groupFilter, semesterFilter, scheduleFilter]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -478,7 +512,7 @@ export const CobranzaApp: React.FC = () => {
       }
       if (Number.isFinite(minB) && minB > 0 && r.balance < minB) return false;
       if (q) {
-        const hay = `${r.student} ${r.id} ${r.group} ${r.semester} ${r.schedule}`.toLowerCase();
+        const hay = `${r.student} ${r.id} ${r.group} ${r.groupCode || ''} ${r.section || ''} ${r.groupStartDate || ''} ${r.semester} ${r.schedule}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -534,7 +568,10 @@ export const CobranzaApp: React.FC = () => {
 
   const activeFilterLabel = useMemo(() => {
     const parts: string[] = [];
-    if (groupFilter !== 'Todos') parts.push(`Grupo ${groupFilter}`);
+    if (groupCodeFilter !== 'Todos') parts.push(`Grupo ${groupCodeFilter}`);
+    if (groupFilter !== 'Todos' && groupFilter !== groupCodeFilter) {
+      parts.push(`Sección ${groupFilter}`);
+    }
     if (semesterFilter !== 'Todos') parts.push(semesterFilter);
     if (scheduleFilter !== 'Todos') parts.push(scheduleFilter);
     if (statusFilter === 'deudores') parts.push('Solo deudores');
@@ -544,7 +581,7 @@ export const CobranzaApp: React.FC = () => {
       if (lbl) parts.push(`Atraso: ${lbl}`);
     }
     return parts.join(' · ') || 'Padrón completo';
-  }, [groupFilter, semesterFilter, scheduleFilter, statusFilter]);
+  }, [groupCodeFilter, groupFilter, semesterFilter, scheduleFilter, statusFilter]);
 
   const toggleSort = (key: SortKey) => {
     if (sortKey === key) setSortDesc((d) => !d);
@@ -566,6 +603,7 @@ export const CobranzaApp: React.FC = () => {
 
   const resetFilters = () => {
     setGroupFilter('Todos');
+    setGroupCodeFilter('Todos');
     setSemesterFilter('Todos');
     setScheduleFilter('Todos');
     setStatusFilter('deudores');
@@ -1378,12 +1416,33 @@ export const CobranzaApp: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                  {showGroupCodeFilter && (
+                    <select
+                      value={groupCodeFilter}
+                      onChange={(e) => {
+                        setGroupCodeFilter(e.target.value);
+                        setGroupFilter('Todos');
+                      }}
+                      className="rounded-lg border border-[#0F766E] px-2.5 py-1.5 text-xs font-semibold bg-[#F2FAF8] text-[#0F1F2E]"
+                      title="Filtrar por grupo base (ej. 1-1A, 1-1B, 3-3A)"
+                    >
+                      <option value="Todos">Todos los grupos</option>
+                      {uniqueGroupCodes.map((gc) => (
+                        <option key={gc} value={gc}>
+                          Grupo {gc}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                   <select
                     value={groupFilter}
                     onChange={(e) => setGroupFilter(e.target.value)}
-                    className="rounded-lg border border-[#CBD6D8] px-2.5 py-1.5 text-xs bg-white text-[#0F1F2E]"
+                    className="rounded-lg border border-[#CBD6D8] px-2.5 py-1.5 text-xs bg-white text-[#0F1F2E] max-w-[260px]"
+                    title="Filtrar por grupo y sección exacta"
                   >
-                    <option value="Todos">Todos los grupos</option>
+                    <option value="Todos">
+                      {showGroupCodeFilter ? 'Todas las secciones' : 'Todos los grupos'}
+                    </option>
                     {uniqueGroups.map((g) => (
                       <option key={g} value={g}>
                         {g}
@@ -1392,7 +1451,10 @@ export const CobranzaApp: React.FC = () => {
                   </select>
                   <select
                     value={semesterFilter}
-                    onChange={(e) => setSemesterFilter(e.target.value)}
+                    onChange={(e) => {
+                      setSemesterFilter(e.target.value);
+                      setGroupFilter('Todos');
+                    }}
                     className="rounded-lg border border-[#CBD6D8] px-2.5 py-1.5 text-xs bg-white text-[#0F1F2E]"
                   >
                     <option value="Todos">Todos los semestres</option>
@@ -1404,7 +1466,10 @@ export const CobranzaApp: React.FC = () => {
                   </select>
                   <select
                     value={scheduleFilter}
-                    onChange={(e) => setScheduleFilter(e.target.value)}
+                    onChange={(e) => {
+                      setScheduleFilter(e.target.value);
+                      setGroupFilter('Todos');
+                    }}
                     className="rounded-lg border border-[#CBD6D8] px-2.5 py-1.5 text-xs bg-white text-[#0F1F2E]"
                   >
                     <option value="Todos">Todos los horarios</option>

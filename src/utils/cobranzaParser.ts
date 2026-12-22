@@ -33,6 +33,9 @@ export interface StudentDebtRecord {
   id: string;
   phone: string;
   group: string;
+  groupCode?: string;
+  section?: string;
+  groupStartDate?: string;
   semester: string;
   schedule: string;
   totalCharged: number;
@@ -43,6 +46,17 @@ export interface StudentDebtRecord {
   dueDateFormatted: string;
   bucket: AgingBucketId;
   agingSource: 'semanas' | 'fecha' | 'cuota' | 'saldo';
+}
+
+export interface ParsedGroupSection {
+  raw: string;
+  normalized: string;
+  matched: boolean;
+  groupCode: string;
+  semester: string;
+  section: string;
+  schedule: string;
+  startDate: string;
 }
 
 export interface GroupSummary {
@@ -135,11 +149,15 @@ const HEADER_KEYWORDS = [
   'nombre',
   'matricula',
   'grupo',
+  'seccion',
+  'horario',
+  'turno',
+  'modalidad',
   'semestre',
   'grado',
   'cuatrimestre',
-  'horario',
-  'turno',
+  'cohorte',
+  'curso',
   'saldo',
   'adeudo',
   'debe',
@@ -279,37 +297,208 @@ function findBestHeader(headers: string[], patterns: RegExp[], exclude?: RegExp[
   return '';
 }
 
-export function autoDetectMapping(headers: string[]): ColumnMapping {
+function formatSemesterLabel(numStr: string): string {
+  const n = Number(numStr);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  return `${n}° Semestre`;
+}
+
+function normalizeScheduleToken(raw: string): string {
+  const upper = raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (/^L\s*[-/]\s*V\s+MAT/.test(upper)) return 'L-V MAT';
+  if (/^L\s*[-/]\s*V\s+VESP/.test(upper)) return 'L-V VESP';
+  if (/^L\s*[-/]\s*V\s+NOCT/.test(upper)) return 'L-V NOCT';
+  if (/^L\s*[-/]\s*V\s+MIX/.test(upper)) return 'L-V MIX';
+  if (/^SAB(?:\s*[-–]\s*DIS(?:C)?)?/.test(upper)) return 'SAB-DIS';
+  if (/^DOM(?:\s*[-–]\s*DIS(?:C)?)?/.test(upper)) return 'DOM-DIS';
+  if (/^MAT(?:UTINO)?$/.test(upper)) return 'MAT';
+  if (/^VESP(?:ERTINO)?$/.test(upper)) return 'VESP';
+  if (/^NOCT(?:URNO)?$/.test(upper)) return 'NOCT';
+  return upper;
+}
+
+/**
+ * Parses institutional group/section labels such as:
+ *   "1-1A SAB-DIS 08/08/2026"
+ *   "1-1B L-V MAT 03/ago/26"
+ *   "1-1C L-V VESP 31/AGO/26"
+ *   "1-1D L-V VESP 08/SEPT/26"
+ *   "3-3A L-V MAT-03 AGO-2026"
+ *   "4-4B SAB-DIS 08/08/2026"
+ */
+export function parseGroupSectionLabel(rawVal: unknown): ParsedGroupSection {
+  const raw = String(rawVal ?? '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!raw) {
+    return {
+      raw: '',
+      normalized: '',
+      matched: false,
+      groupCode: '',
+      semester: '',
+      section: '',
+      schedule: '',
+      startDate: '',
+    };
+  }
+
+  // Primary pattern: optional prefix "1-" + code "1A" + shift/schedule + optional date
+  const fullRe =
+    /^(?:(\d{1,2})\s*[-–]\s*)?(\d{1,2})([A-Za-z])(?:\s+|[-–]+)(L\s*[-/]\s*V\s*(?:MAT|VESP|NOCT|MIX)(?:UTINO|ERTINO)?|SAB(?:ATINO)?(?:\s*[-–]\s*DIS(?:C(?:ONTINUO)?)?)?|DOM(?:INICAL)?(?:\s*[-–]\s*DIS(?:C)?)?|MATUTINO|VESPERTINO|NOCTURNO|MAT|VESP|NOCT)(?:[\s\-–]+(.+))?$/i;
+  const fullMatch = raw.match(fullRe);
+  if (fullMatch) {
+    const semPrefix = fullMatch[1] || '';
+    const semDigit = fullMatch[2];
+    const secLetter = fullMatch[3].toUpperCase();
+    const schedNorm = normalizeScheduleToken(fullMatch[4]);
+    const dateTail = (fullMatch[5] || '')
+      .replace(/^[-–\s]+/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toUpperCase();
+    const groupCode = semPrefix ? `${semPrefix}-${semDigit}${secLetter}` : `${semDigit}${secLetter}`;
+    const semester = formatSemesterLabel(semPrefix || semDigit);
+    const normalized = [groupCode, schedNorm, dateTail].filter(Boolean).join(' ');
+    return {
+      raw,
+      normalized,
+      matched: true,
+      groupCode,
+      semester,
+      section: secLetter,
+      schedule: schedNorm,
+      startDate: dateTail,
+    };
+  }
+
+  // Secondary pattern: compact code only, e.g. "1-1A" or "3A"
+  const compactRe = /^(?:(\d{1,2})\s*[-–]\s*)?(\d{1,2})([A-Za-z])$/;
+  const compactMatch = raw.match(compactRe);
+  if (compactMatch) {
+    const semPrefix = compactMatch[1] || '';
+    const semDigit = compactMatch[2];
+    const secLetter = compactMatch[3].toUpperCase();
+    const groupCode = semPrefix ? `${semPrefix}-${semDigit}${secLetter}` : `${semDigit}${secLetter}`;
+    return {
+      raw,
+      normalized: groupCode,
+      matched: true,
+      groupCode,
+      semester: formatSemesterLabel(semPrefix || semDigit),
+      section: secLetter,
+      schedule: '',
+      startDate: '',
+    };
+  }
+
   return {
-    student: findBestHeader(
-      headers,
-      [
-        /\balumno\b/,
-        /\bestudiante\b/,
-        /\bnombre completo\b/,
-        /\bnombre del alumno\b/,
-        /\bnombre\b/,
-        /\bcliente\b/,
-      ],
-      [/grupo/, /escuela/, /plantel/, /carrera/, /tutor/, /padre/]
-    ),
-    id: findBestHeader(headers, [
-      /\bmatricula\b/,
-      /\bclave\b/,
-      /\bcontrol\b/,
-      /\bfolio\b/,
-      /\bid\b/,
-      /\bcodigo\b/,
-    ]),
-    phone: findBestHeader(headers, [
-      /\bwhatsapp\b/,
-      /\bcelular\b/,
-      /\btelefono\b/,
-      /\btel\b/,
-      /\bmovil\b/,
-      /\bcontacto\b/,
-    ]),
-    group: findBestHeader(headers, [/\bgrupo\b/, /\bseccion\b/, /\bsalon\b/, /\baula\b/, /\bclase\b/]),
+    raw,
+    normalized: raw,
+    matched: false,
+    groupCode: raw,
+    semester: '',
+    section: '',
+    schedule: '',
+    startDate: '',
+  };
+}
+
+function detectGroupColumnByContent(
+  headers: string[],
+  rows?: Record<string, unknown>[],
+  excludeHeaders: Set<string> = new Set()
+): string {
+  if (!rows || rows.length === 0) return '';
+  const sample = rows.slice(0, 80);
+  let bestHeader = '';
+  let bestScore = 0;
+
+  for (const h of headers) {
+    if (excludeHeaders.has(h)) continue;
+    let nonEmpty = 0;
+    let matchedCount = 0;
+    let fullPatternCount = 0;
+    for (const row of sample) {
+      const val = String(row[h] ?? '').trim();
+      if (!val) continue;
+      nonEmpty += 1;
+      const parsed = parseGroupSectionLabel(val);
+      if (parsed.matched) {
+        matchedCount += 1;
+        if (parsed.schedule) fullPatternCount += 1;
+      }
+    }
+    if (nonEmpty === 0) continue;
+    const ratio = matchedCount / nonEmpty;
+    // Require strong signal: at least 2 full pattern hits (like "1-1A SAB-DIS ...") or >= 50% matching codes
+    if (fullPatternCount >= 2 || (matchedCount >= 3 && ratio >= 0.5)) {
+      const score = fullPatternCount * 3 + matchedCount + ratio * 10;
+      if (score > bestScore) {
+        bestScore = score;
+        bestHeader = h;
+      }
+    }
+  }
+  return bestHeader;
+}
+
+export function autoDetectMapping(
+  headers: string[],
+  rows?: Record<string, unknown>[]
+): ColumnMapping {
+  const student = findBestHeader(
+    headers,
+    [
+      /\balumno\b/,
+      /\bestudiante\b/,
+      /\bnombre completo\b/,
+      /\bnombre del alumno\b/,
+      /\bnombre\b/,
+      /\bcliente\b/,
+    ],
+    [/grupo/, /seccion/, /escuela/, /plantel/, /carrera/, /tutor/, /padre/]
+  );
+  const id = findBestHeader(headers, [
+    /\bmatricula\b/,
+    /\bclave\b/,
+    /\bcontrol\b/,
+    /\bfolio\b/,
+    /\bid\b/,
+    /\bcodigo\b/,
+  ]);
+  const phone = findBestHeader(headers, [
+    /\bwhatsapp\b/,
+    /\bcelular\b/,
+    /\btelefono\b/,
+    /\btel\b/,
+    /\bmovil\b/,
+    /\bcontacto\b/,
+  ]);
+  const groupByHeader = findBestHeader(headers, [
+    /\bgrupo.*seccion\b/,
+    /\bseccion.*grupo\b/,
+    /\bgrupo\b/,
+    /\bseccion\b/,
+    /\bsalon\b/,
+    /\baula\b/,
+    /\bclase\b/,
+    /\bcohorte\b/,
+  ]);
+  const usedForOther = new Set([student, id, phone].filter(Boolean));
+  const groupByContent = detectGroupColumnByContent(headers, rows, usedForOther);
+  const group = groupByContent || groupByHeader;
+
+  return {
+    student,
+    id,
+    phone,
+    group,
     semester: findBestHeader(headers, [
       /\bsemestre\b/,
       /\bcuatrimestre\b/,
@@ -499,9 +688,13 @@ export function processRecords(
     const student = String(mapping.student ? row[mapping.student] ?? '' : '').trim() || `Alumno #${idx + 1}`;
     const id = String(mapping.id ? row[mapping.id] ?? '' : '').trim();
     const phone = String(mapping.phone ? row[mapping.phone] ?? '' : '').replace(/\D/g, '');
-    const group = String(mapping.group ? row[mapping.group] ?? '' : '').trim() || 'Sin grupo';
-    const semester = String(mapping.semester ? row[mapping.semester] ?? '' : '').trim() || 'Sin semestre';
-    const schedule = String(mapping.schedule ? row[mapping.schedule] ?? '' : '').trim() || 'Sin horario';
+    const rawGroupCell = String(mapping.group ? row[mapping.group] ?? '' : '').trim();
+    const parsedGroup = parseGroupSectionLabel(rawGroupCell);
+    const group = parsedGroup.matched ? parsedGroup.normalized : rawGroupCell || 'Sin grupo';
+    const explicitSemester = String(mapping.semester ? row[mapping.semester] ?? '' : '').trim();
+    const explicitSchedule = String(mapping.schedule ? row[mapping.schedule] ?? '' : '').trim();
+    const semester = explicitSemester || parsedGroup.semester || 'Sin semestre';
+    const schedule = explicitSchedule || parsedGroup.schedule || 'Sin horario';
 
     const rawCharged = mapping.totalCharged ? parseMoney(row[mapping.totalCharged]) : 0;
     const rawPaid = mapping.totalPaid ? parseMoney(row[mapping.totalPaid]) : 0;
@@ -567,6 +760,9 @@ export function processRecords(
       id,
       phone,
       group,
+      groupCode: parsedGroup.matched ? parsedGroup.groupCode : group,
+      section: parsedGroup.matched ? parsedGroup.section : '',
+      groupStartDate: parsedGroup.startDate,
       semester,
       schedule,
       totalCharged: Math.round(Math.max(0, totalCharged) * 100) / 100,

@@ -60,6 +60,9 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
 
   // null = auto-select all groups that have debtors
   const [selectedGroups, setSelectedGroups] = useState<string[] | null>(null);
+  const [quickSemester, setQuickSemester] = useState<string>('Todos');
+  const [quickSchedule, setQuickSchedule] = useState<string>('Todos');
+  const [quickGroupCode, setQuickGroupCode] = useState<string>('Todos');
   const [onlyDebtors, setOnlyDebtors] = useState(true);
   const [minWeeks, setMinWeeks] = useState<MinWeeksFilter>(1);
   const [sortMode, setSortMode] = useState<GroupSortMode>('severity');
@@ -73,13 +76,62 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
     new Date().toISOString().slice(0, 10)
   );
 
+  // Extract structured metadata per exact group/section label
+  const groupMetaMap = useMemo(() => {
+    const map = new Map<string, { groupCode: string; semester: string; schedule: string }>();
+    records.forEach((r) => {
+      if (!map.has(r.group)) {
+        map.set(r.group, {
+          groupCode: r.groupCode || r.group,
+          semester: r.semester,
+          schedule: r.schedule,
+        });
+      }
+    });
+    return map;
+  }, [records]);
+
+  const availableSemesters = useMemo(
+    () =>
+      Array.from(
+        new Set(Array.from(groupMetaMap.values()).map((m) => m.semester).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })),
+    [groupMetaMap]
+  );
+
+  const availableSchedules = useMemo(
+    () =>
+      Array.from(
+        new Set(Array.from(groupMetaMap.values()).map((m) => m.schedule).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })),
+    [groupMetaMap]
+  );
+
+  const availableGroupCodes = useMemo(
+    () =>
+      Array.from(
+        new Set(Array.from(groupMetaMap.values()).map((m) => m.groupCode).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b, 'es', { numeric: true })),
+    [groupMetaMap]
+  );
+
+  const visibleGroups = useMemo(() => {
+    return sortedGroups.filter((g) => {
+      const meta = groupMetaMap.get(g.label);
+      if (quickSemester !== 'Todos' && meta?.semester !== quickSemester) return false;
+      if (quickSchedule !== 'Todos' && meta?.schedule !== quickSchedule) return false;
+      if (quickGroupCode !== 'Todos' && meta?.groupCode !== quickGroupCode) return false;
+      return true;
+    });
+  }, [sortedGroups, groupMetaMap, quickSemester, quickSchedule, quickGroupCode]);
+
   const effectiveSelected = useMemo(() => {
-    const validLabels = new Set(sortedGroups.map((g) => g.label));
+    const validLabels = new Set(visibleGroups.map((g) => g.label));
     if (selectedGroups === null) {
-      return sortedGroups.filter((g) => g.debtorsCount > 0).map((g) => g.label);
+      return visibleGroups.filter((g) => g.debtorsCount > 0).map((g) => g.label);
     }
     return selectedGroups.filter((lbl) => validLabels.has(lbl));
-  }, [selectedGroups, sortedGroups]);
+  }, [selectedGroups, visibleGroups]);
 
   const effectiveSelectedSet = useMemo(
     () => new Set(effectiveSelected),
@@ -251,17 +303,17 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
         </div>
 
         {/* Group selector */}
-        <div className="space-y-2 pt-2 border-t border-[#EDF1F2]">
+        <div className="space-y-2.5 pt-2 border-t border-[#EDF1F2]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[#0F1F2E]">
-              Grupos a incluir ({effectiveSelected.length} de {sortedGroups.length})
+              Grupos y secciones ({effectiveSelected.length} seleccionados de {visibleGroups.length})
             </span>
             <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
               <button
                 type="button"
                 onClick={() =>
                   setSelectedGroups(
-                    sortedGroups.filter((g) => g.debtorsCount > 0).map((g) => g.label)
+                    visibleGroups.filter((g) => g.debtorsCount > 0).map((g) => g.label)
                   )
                 }
                 className="px-2.5 py-1 rounded-md border border-[#CBD6D8] bg-[#F8FAFA] hover:border-[#0F766E] text-[#0F1F2E] font-semibold cursor-pointer"
@@ -270,10 +322,10 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedGroups(sortedGroups.map((g) => g.label))}
+                onClick={() => setSelectedGroups(visibleGroups.map((g) => g.label))}
                 className="px-2.5 py-1 rounded-md border border-[#CBD6D8] bg-[#F8FAFA] hover:border-[#0F766E] text-[#0F1F2E] font-semibold cursor-pointer"
               >
-                Todos
+                Todos visibles
               </button>
               <button
                 type="button"
@@ -285,8 +337,83 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {sortedGroups.map((g) => {
+          {/* Quick detectors for detected format: Semestre / Grupo / Turno */}
+          {(availableSemesters.length > 1 ||
+            availableSchedules.length > 1 ||
+            availableGroupCodes.length > 1) && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {availableSemesters.length > 1 && (
+                <select
+                  value={quickSemester}
+                  onChange={(e) => {
+                    setQuickSemester(e.target.value);
+                    setSelectedGroups(null);
+                  }}
+                  className="rounded-lg border border-[#CBD6D8] bg-[#F8FAFA] px-2.5 py-1.5 text-xs text-[#0F1F2E] font-medium"
+                >
+                  <option value="Todos">Todos los semestres</option>
+                  {availableSemesters.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {availableGroupCodes.length > 1 && (
+                <select
+                  value={quickGroupCode}
+                  onChange={(e) => {
+                    setQuickGroupCode(e.target.value);
+                    setSelectedGroups(null);
+                  }}
+                  className="rounded-lg border border-[#0F766E] bg-[#F2FAF8] px-2.5 py-1.5 text-xs text-[#0F1F2E] font-semibold"
+                >
+                  <option value="Todos">Todos los grupos</option>
+                  {availableGroupCodes.map((gc) => (
+                    <option key={gc} value={gc}>
+                      Grupo {gc}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {availableSchedules.length > 1 && (
+                <select
+                  value={quickSchedule}
+                  onChange={(e) => {
+                    setQuickSchedule(e.target.value);
+                    setSelectedGroups(null);
+                  }}
+                  className="rounded-lg border border-[#CBD6D8] bg-[#F8FAFA] px-2.5 py-1.5 text-xs text-[#0F1F2E] font-medium"
+                >
+                  <option value="Todos">Todos los turnos / modalidades</option>
+                  {availableSchedules.map((h) => (
+                    <option key={h} value={h}>
+                      {h}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {(quickSemester !== 'Todos' ||
+                quickSchedule !== 'Todos' ||
+                quickGroupCode !== 'Todos') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuickSemester('Todos');
+                    setQuickSchedule('Todos');
+                    setQuickGroupCode('Todos');
+                    setSelectedGroups(null);
+                  }}
+                  className="text-[11px] font-semibold text-[#0F766E] hover:underline cursor-pointer"
+                >
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-1.5 max-h-48 overflow-y-auto pr-1">
+            {visibleGroups.map((g) => {
               const checked = effectiveSelectedSet.has(g.label);
               return (
                 <button
@@ -304,7 +431,7 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                   ) : (
                     <Square className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
                   )}
-                  <span>{g.label}</span>
+                  <span className="truncate max-w-[260px]">{g.label}</span>
                   <span
                     className={`font-mono text-[10px] px-1 py-0.5 rounded leading-none ${
                       g.debtorsCount > 0
