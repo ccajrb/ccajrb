@@ -81,4 +81,18 @@
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  .print-sheet {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .print-sheet thead {
+    display: table-header-group;
+  }
+
+  .print-sheet tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 }

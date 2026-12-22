@@ -683,3 +683,311 @@ export function exportConvenioPdf(plan: CobranzaPlan): void {
   const safeFile = plan.studentName.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 32);
   doc.save(`Convenio_Pago_${safeFile}_${plan.startDate}.pdf`);
 }
+
+export interface PrintableGroupList {
+  groupLabel: string;
+  students: StudentDebtRecord[];
+  totalGroupStudents: number;
+  totalGroupBalance: number;
+}
+
+export function exportGroupListsPdf(params: {
+  groups: PrintableGroupList[];
+  title: string;
+  issueDate: string;
+  cashierName?: string;
+  onePerPage: boolean;
+  showPhone: boolean;
+  showBalance: boolean;
+  showTracking: boolean;
+  showManualCols: boolean;
+  filterLabel: string;
+  latestContactByKey?: Map<string, CobranzaContact>;
+  activePlanByKey?: Map<string, CobranzaPlan>;
+}): void {
+  const {
+    groups,
+    title,
+    issueDate,
+    cashierName,
+    onePerPage,
+    showPhone,
+    showBalance,
+    showTracking,
+    showManualCols,
+    filterLabel,
+    latestContactByKey,
+    activePlanByKey,
+  } = params;
+
+  if (groups.length === 0) return;
+
+  const useLandscape = showManualCols || (showTracking && showPhone && showBalance);
+  const doc = new jsPDF({
+    orientation: useLandscape ? 'landscape' : 'portrait',
+    unit: 'mm',
+    format: 'letter',
+  });
+  const PAGE_W = useLandscape ? 279.4 : 215.9;
+  const PAGE_H = useLandscape ? 215.9 : 279.4;
+  const M = 11;
+  const W = PAGE_W - M * 2;
+  const MAX_Y = PAGE_H - 14;
+
+  const NAVY: [number, number, number] = [15, 31, 46];
+  const TEAL: [number, number, number] = [15, 118, 110];
+  const RED: [number, number, number] = [159, 18, 57];
+  const MUTED: [number, number, number] = [76, 96, 105];
+  const BORDER: [number, number, number] = [195, 206, 211];
+  const BG: [number, number, number] = [244, 246, 245];
+
+  // Dynamic column layout summing to W
+  const colDefs: { key: string; label: string; width: number; align?: 'left' | 'right' | 'center' }[] = [
+    { key: 'num', label: '#', width: 7, align: 'center' },
+    { key: 'student', label: 'Alumno', width: 52 },
+    { key: 'bucket', label: 'Atraso', width: 16, align: 'center' },
+  ];
+  if (showPhone) colDefs.push({ key: 'phone', label: 'Teléfono', width: 24 });
+  if (showBalance) colDefs.push({ key: 'balance', label: 'Saldo', width: 21, align: 'right' });
+  if (showTracking) colDefs.push({ key: 'tracking', label: 'Últ. seguimiento / Plan', width: 42 });
+  if (showManualCols) {
+    colDefs.push({ key: 'invited', label: 'Fecha / Inv.', width: 20, align: 'center' });
+    colDefs.push({ key: 'notes', label: 'Observaciones / Acuerdo', width: 32 });
+  }
+
+  const fixedSum = colDefs.reduce((s, c) => s + c.width, 0);
+  const scale = W / fixedSum;
+  colDefs.forEach((c) => {
+    c.width = c.width * scale;
+  });
+
+  const drawPageHeader = (grp: PrintableGroupList, isContinuation: boolean) => {
+    doc.setFillColor(...NAVY);
+    doc.rect(0, 0, PAGE_W, 18, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11.5);
+    doc.setTextColor(255, 255, 255);
+    doc.text(
+      pdfSafe(`${title || 'LISTA DE DEUDORES POR GRUPO'} — GRUPO ${grp.groupLabel}${isContinuation ? ' (cont.)' : ''}`),
+      M,
+      8.5
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.6);
+    doc.setTextColor(186, 230, 224);
+    const metaParts = [
+      `Fecha: ${issueDate}`,
+      filterLabel,
+      cashierName ? `Cajera: ${cashierName}` : '',
+    ].filter(Boolean);
+    doc.text(pdfSafe(metaParts.join('  |  ')), M, 13.8);
+
+    // Group KPI strip
+    const y0 = 21;
+    doc.setFillColor(...BG);
+    doc.setDrawColor(...BORDER);
+    doc.rect(M, y0, W, 8.5, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.8);
+    doc.setTextColor(...NAVY);
+    const summaryText = `Grupo: ${grp.groupLabel}   |   En lista: ${grp.students.length} de ${grp.totalGroupStudents} alumnos` +
+      (showBalance ? `   |   Total adeudo del grupo: ${formatMxn(grp.totalGroupBalance)}` : '');
+    doc.text(pdfSafe(summaryText), M + 3, y0 + 5.5);
+    return y0 + 11.5;
+  };
+
+  const drawTableHeader = (y: number) => {
+    doc.setFillColor(...TEAL);
+    doc.rect(M, y, W, 6.2, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.9);
+    doc.setTextColor(255, 255, 255);
+    let x = M;
+    colDefs.forEach((c) => {
+      const tx =
+        c.align === 'right'
+          ? x + c.width - 1.5
+          : c.align === 'center'
+            ? x + c.width / 2
+            : x + 1.5;
+      doc.text(pdfSafe(c.label), tx, y + 4.3, {
+        align: c.align || 'left',
+      });
+      x += c.width;
+    });
+    return y + 6.2;
+  };
+
+  let y = M;
+  groups.forEach((grp, gIdx) => {
+    if (gIdx > 0) {
+      if (onePerPage || y + 36 > MAX_Y) {
+        doc.addPage();
+        y = drawPageHeader(grp, false);
+      } else {
+        y += 8;
+        doc.setFillColor(...NAVY);
+        doc.rect(M, y, W, 7, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(255, 255, 255);
+        const strip = `GRUPO ${grp.groupLabel}  (${grp.students.length} en lista de ${grp.totalGroupStudents})` +
+          (showBalance ? `  —  Total: ${formatMxn(grp.totalGroupBalance)}` : '');
+        doc.text(pdfSafe(strip), M + 2.5, y + 4.8);
+        y += 8;
+      }
+    } else {
+      y = drawPageHeader(grp, false);
+    }
+
+    y = drawTableHeader(y);
+
+    const rowH = showManualCols ? 8.5 : 6.4;
+    if (grp.students.length === 0) {
+      doc.setFont('helvetica', 'italic');
+      doc.setFontSize(7.5);
+      doc.setTextColor(...MUTED);
+      doc.text('Sin alumnos que coincidan con el filtro en este grupo.', M + 2.5, y + 5.2);
+      y += 9;
+    } else {
+      grp.students.forEach((r, idx) => {
+        if (y + rowH > MAX_Y) {
+          doc.addPage();
+          y = drawPageHeader(grp, true);
+          y = drawTableHeader(y);
+        }
+        if (idx % 2 === 1) {
+          doc.setFillColor(...BG);
+          doc.rect(M, y, W, rowH, 'F');
+        }
+        doc.setDrawColor(...BORDER);
+        doc.rect(M, y, W, rowH);
+
+        const bShort = AGING_BUCKETS.find((b) => b.id === r.bucket)?.shortLabel || '';
+        const key = buildStudentKey(r.id, r.student);
+        const cnt = latestContactByKey?.get(key);
+        const pln = activePlanByKey?.get(key);
+        const trackParts: string[] = [];
+        if (cnt) trackParts.push(`${formatShortDateEs(cnt.contactDate)} ${CHANNEL_LABELS[cnt.channel]}`);
+        if (pln) trackParts.push(`Plan: ${PLAN_STATUS_META[pln.status].label}`);
+
+        let x = M;
+        const textY = y + rowH / 2 + 1.1;
+        colDefs.forEach((c) => {
+          doc.setDrawColor(...BORDER);
+          doc.line(x, y, x, y + rowH);
+          const maxChars = Math.max(6, Math.floor(c.width / 1.65));
+          let cellText = '';
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(6.9);
+          doc.setTextColor(...NAVY);
+
+          switch (c.key) {
+            case 'num':
+              cellText = String(idx + 1);
+              doc.setTextColor(...MUTED);
+              break;
+            case 'student':
+              cellText = r.student;
+              doc.setFont('helvetica', 'bold');
+              break;
+            case 'bucket':
+              cellText = r.bucket === 'al_corriente' ? 'Corriente' : bShort;
+              doc.setFont('helvetica', 'bold');
+              doc.setTextColor(...(r.bucket === 'al_corriente' ? TEAL : RED));
+              break;
+            case 'phone':
+              cellText = r.phone || '—';
+              break;
+            case 'balance':
+              cellText = formatMxn(r.balance);
+              doc.setFont('helvetica', 'bold');
+              doc.setTextColor(...(r.balance > 0 ? RED : TEAL));
+              break;
+            case 'tracking':
+              cellText = trackParts.join(' | ');
+              doc.setFontSize(6.2);
+              doc.setTextColor(...MUTED);
+              break;
+            case 'invited':
+            case 'notes':
+              cellText = '';
+              break;
+          }
+
+          if (cellText) {
+            const tx =
+              c.align === 'right'
+                ? x + c.width - 1.5
+                : c.align === 'center'
+                  ? x + c.width / 2
+                  : x + 1.5;
+            doc.text(pdfSafe(cellText).slice(0, maxChars), tx, textY, {
+              align: c.align || 'left',
+            });
+          }
+          x += c.width;
+        });
+
+        y += rowH;
+      });
+    }
+
+    if (showBalance && grp.students.length > 0) {
+      if (y + 7 > MAX_Y) {
+        doc.addPage();
+        y = drawPageHeader(grp, true);
+      }
+      doc.setFillColor(...BG);
+      doc.setDrawColor(...NAVY);
+      doc.rect(M, y, W, 6.4, 'FD');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.4);
+      doc.setTextColor(...NAVY);
+      doc.text(
+        pdfSafe(`Subtotal grupo ${grp.groupLabel}: ${grp.students.length} alumno(s)`),
+        M + 2.5,
+        y + 4.4
+      );
+      doc.setTextColor(...RED);
+      doc.text(pdfSafe(formatMxn(grp.totalGroupBalance)), PAGE_W - M - 2, y + 4.4, {
+        align: 'right',
+      });
+      y += 6.4;
+    }
+
+    if (showManualCols && onePerPage) {
+      const sigY = Math.min(PAGE_H - 19, Math.max(y + 12, PAGE_H - 22));
+      doc.setDrawColor(...NAVY);
+      doc.line(M + 4, sigY, M + 68, sigY);
+      doc.line(PAGE_W - M - 68, sigY, PAGE_W - M - 4, sigY);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.8);
+      doc.setTextColor(...MUTED);
+      doc.text(pdfSafe(cashierName ? `Elaboró: ${cashierName}` : 'Elaboró / Cajera'), M + 36, sigY + 3.6, { align: 'center' });
+      doc.text('Recibió / Dirección o Prefectura', PAGE_W - M - 36, sigY + 3.6, { align: 'center' });
+    }
+  });
+
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 1; p <= totalPages; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(...MUTED);
+    doc.text(
+      pdfSafe(`Listas imprimibles por grupo  ·  ${issueDate}  ·  Página ${p} de ${totalPages}`),
+      PAGE_W / 2,
+      PAGE_H - 6,
+      { align: 'center' }
+    );
+  }
+
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const singleTag =
+    groups.length === 1
+      ? `_${groups[0].groupLabel.replace(/[^a-zA-Z0-9_-]+/g, '_')}`
+      : `_${groups.length}_grupos`;
+  doc.save(`Listas_Deudores${singleTag}_${dateTag}.pdf`);
+}
+

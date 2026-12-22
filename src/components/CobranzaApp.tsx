@@ -20,6 +20,7 @@ import {
   LogOut,
   MessageCircle,
   Phone,
+  Printer,
   RotateCcw,
   Save,
   Search,
@@ -73,7 +74,9 @@ import {
   CobranzaPlansTab,
 } from './CobranzaManagementTabs';
 
-type MainSection = 'reporte' | 'historial' | 'planes' | 'cajeras';
+import { CobranzaPrintableListsTab } from './CobranzaPrintableListsTab';
+
+type MainSection = 'reporte' | 'imprimibles' | 'historial' | 'planes' | 'cajeras';
 type ViewTab = 'listado' | 'resumen' | 'grafica';
 type StatusFilter = 'deudores' | 'todos' | AgingBucketId;
 type SortKey = 'weeks' | 'balance' | 'student' | 'group';
@@ -724,7 +727,7 @@ export const CobranzaApp: React.FC = () => {
       />
 
       {/* Top Navigation */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#DCE3E5]">
+      <header className="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#DCE3E5]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-lg bg-[#0F1F2E] text-[#5EEAD4] flex items-center justify-center shrink-0">
@@ -860,6 +863,7 @@ export const CobranzaApp: React.FC = () => {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto py-1.5">
             {[
               { id: 'reporte' as MainSection, label: 'Reporte actual', icon: FileSpreadsheet, badge: sheetData ? allRecords.length : null },
+              { id: 'imprimibles' as MainSection, label: 'Listas imprimibles', icon: Printer, badge: sheetData ? byGroup.filter((g) => g.debtorsCount > 0).length : null },
               { id: 'historial' as MainSection, label: 'Historial y comparativa', icon: History, badge: isStaffAuthorized ? snapshots.length : null },
               { id: 'planes' as MainSection, label: 'Acuerdos y planes', icon: Handshake, badge: isStaffAuthorized ? openPlansCount : null },
               { id: 'cajeras' as MainSection, label: 'Cajeras', icon: Users, badge: isStaffAuthorized ? activeCashiersCount : null },
@@ -902,18 +906,31 @@ export const CobranzaApp: React.FC = () => {
 
       {/* Toast Notification */}
       {toastMsg && (
-        <div className="fixed bottom-5 right-5 z-50 rounded-xl bg-[#0F1F2E] text-white px-4 py-3 text-xs font-semibold shadow-xl flex items-center gap-2 border border-[#0F766E]">
+        <div className="no-print fixed bottom-5 right-5 z-50 rounded-xl bg-[#0F1F2E] text-white px-4 py-3 text-xs font-semibold shadow-xl flex items-center gap-2 border border-[#0F766E]">
           <CheckCircle2 className="w-4 h-4 text-[#5EEAD4] shrink-0" />
           <span>{toastMsg}</span>
         </div>
       )}
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 print:max-w-none print:px-0 print:py-0 print:space-y-0">
         {cloudError && (
-          <div className="rounded-xl border border-[#F1B6B6] bg-[#FEEEEE] px-4 py-3 text-xs text-[#991B1B] flex items-center gap-2.5">
+          <div className="no-print rounded-xl border border-[#F1B6B6] bg-[#FEEEEE] px-4 py-3 text-xs text-[#991B1B] flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{cloudError}</span>
           </div>
+        )}
+
+        {mainSection === 'imprimibles' && (
+          <CobranzaPrintableListsTab
+            hasSheet={Boolean(sheetData && allRecords.length > 0)}
+            records={scopedRecords}
+            byGroup={byGroup}
+            cashierName={activeCashierName}
+            latestContactByKey={latestContactByKey}
+            activePlanByKey={activePlanByKey}
+            onGoToReport={() => setMainSection('reporte')}
+            onLoadDemo={handleLoadDemo}
+          />
         )}
 
         {mainSection === 'historial' &&
