@@ -834,6 +834,63 @@
         "status", "installments", "paidAmount", "cashierId", "cashierName",
         "createdByUid", "createdAt", "updatedAt"
       ]
+    },
+    "CobranzaDirectory": {
+      "title": "CobranzaDirectory",
+      "description": "Metadata for the school-wide student contact directory uploaded once to enrich debtor lists with phones.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "totalEntries": { "type": "integer" },
+        "withPhoneCount": { "type": "integer" },
+        "withAltPhoneCount": { "type": "integer" },
+        "withTutorCount": { "type": "integer" },
+        "chunkCount": { "type": "integer" },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "fileName", "totalEntries", "withPhoneCount", "withAltPhoneCount",
+        "withTutorCount", "chunkCount", "updatedByUid", "updatedByName",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "CobranzaDirectoryChunk": {
+      "title": "CobranzaDirectoryChunk",
+      "description": "Compact serialized JSON chunk of student directory contact entries.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partIndex": { "type": "integer" },
+        "rowCount": { "type": "integer" },
+        "rowsJson": { "type": "string", "minLength": 2, "maxLength": 750000 },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "partIndex", "rowCount", "rowsJson", "updatedByUid", "updatedAt"]
     }
   },
   "firestore": {
@@ -912,6 +969,14 @@
     "/cobranzaPlans/{planId}": {
       "schema": { "$ref": "#/entities/CobranzaPlan" },
       "description": "Payment plan agreements and installment tracking per debtor."
+    },
+    "/cobranzaDirectory/{dirId}": {
+      "schema": { "$ref": "#/entities/CobranzaDirectory" },
+      "description": "School-wide student phone directory metadata restricted to verified active staff."
+    },
+    "/cobranzaDirectory/{dirId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/CobranzaDirectoryChunk" },
+      "description": "Compact JSON chunks containing student contact rows for matching debtor reports."
     }
   }
 }

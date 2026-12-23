@@ -6,6 +6,8 @@ export type AgingMode = 'auto' | 'weeks_col' | 'date_col' | 'amount_div';
 
 export interface ColumnMapping {
   student: string;
+  lastNameP: string;
+  lastNameM: string;
   id: string;
   phone: string;
   tutorName: string;
@@ -50,6 +52,7 @@ export interface StudentDebtRecord {
   dueDateFormatted: string;
   bucket: AgingBucketId;
   agingSource: 'semanas' | 'fecha' | 'cuota' | 'saldo';
+  conceptCount?: number;
 }
 
 export interface ParsedGroupSection {
@@ -151,6 +154,10 @@ const HEADER_KEYWORDS = [
   'alumno',
   'estudiante',
   'nombre',
+  'apellido',
+  'paterno',
+  'materno',
+  'clave',
   'matricula',
   'grupo',
   'seccion',
@@ -466,14 +473,40 @@ export function autoDetectMapping(
   const student = findBestHeader(
     headers,
     [
+      /^nombre del alumno$/,
+      /^nombre completo$/,
       /\balumno\b/,
       /\bestudiante\b/,
-      /\bnombre completo\b/,
-      /\bnombre del alumno\b/,
+      /^nombre$/,
       /\bnombre\b/,
       /\bcliente\b/,
     ],
-    [/grupo/, /seccion/, /escuela/, /plantel/, /carrera/, /tutor/, /padre/, /madre/, /papa/, /mama/, /responsable/, /acudiente/, /emergencia/, /tel/, /cel/, /whats/]
+    [
+      /grupo/, /seccion/, /escuela/, /plantel/, /carrera/, /nivel/, /concepto/, /materia/,
+      /curso/, /tutor/, /padre/, /madre/, /papa/, /mama/, /responsable/, /acudiente/,
+      /emergencia/, /tel/, /cel/, /whats/, /apellido/,
+    ]
+  );
+  const lastNameP = findBestHeader(
+    headers,
+    [
+      /\bapellido\s*p\b/,
+      /\bapellido\s*paterno\b/,
+      /\bprimer\s*apellido\b/,
+      /\bpaterno\b/,
+      /\bapellidos\b/,
+    ],
+    [/materno/, /tutor/, /padre/, /madre/, /papa/, /mama/, /responsable/, /acudiente/]
+  );
+  const lastNameM = findBestHeader(
+    headers,
+    [
+      /\bapellido\s*m\b/,
+      /\bapellido\s*materno\b/,
+      /\bsegundo\s*apellido\b/,
+      /\bmaterno\b/,
+    ],
+    [/paterno/, /tutor/, /padre/, /madre/, /papa/, /mama/, /responsable/, /acudiente/]
   );
   const id = findBestHeader(headers, [
     /\bmatricula\b/,
@@ -546,12 +579,16 @@ export function autoDetectMapping(
     /\bclase\b/,
     /\bcohorte\b/,
   ]);
-  const usedForOther = new Set([student, id, resolvedPhone, tutorName, tutorPhone].filter(Boolean));
+  const usedForOther = new Set(
+    [student, lastNameP, lastNameM, id, resolvedPhone, tutorName, tutorPhone].filter(Boolean)
+  );
   const groupByContent = detectGroupColumnByContent(headers, rows, usedForOther);
   const group = groupByContent || groupByHeader;
 
   return {
     student,
+    lastNameP,
+    lastNameM,
     id,
     phone: resolvedPhone,
     tutorName,
@@ -743,7 +780,14 @@ export function processRecords(
   const cutoffMid = new Date(cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate());
 
   return rows.map((row, idx) => {
-    const student = String(mapping.student ? row[mapping.student] ?? '' : '').trim() || `Alumno #${idx + 1}`;
+    const firstName = String(mapping.student ? row[mapping.student] ?? '' : '').trim();
+    const apPat = String(mapping.lastNameP ? row[mapping.lastNameP] ?? '' : '').trim();
+    const apMat = String(mapping.lastNameM ? row[mapping.lastNameM] ?? '' : '').trim();
+    const nameParts: string[] = [];
+    if (firstName) nameParts.push(firstName);
+    if (apPat && !normalizeText(firstName).includes(normalizeText(apPat))) nameParts.push(apPat);
+    if (apMat && !normalizeText(firstName).includes(normalizeText(apMat))) nameParts.push(apMat);
+    const student = nameParts.join(' ').replace(/\s+/g, ' ').trim() || `Alumno #${idx + 1}`;
     const id = String(mapping.id ? row[mapping.id] ?? '' : '').trim();
     const phone = String(mapping.phone ? row[mapping.phone] ?? '' : '').replace(/\D/g, '');
     const tutorName = String(mapping.tutorName ? row[mapping.tutorName] ?? '' : '').trim();
@@ -837,6 +881,95 @@ export function processRecords(
       agingSource,
     };
   });
+}
+
+/**
+ * Consolidates repeated tuition/charge rows belonging to the same student
+ * (for example, exports like "deudores diciembre 20.xlsx" where each overdue
+ * week of $150 is emitted as its own row with the same Clave / Alumno).
+ */
+export function consolidateRecordsByStudent(
+  records: StudentDebtRecord[],
+  options: { weeklyFee: number }
+): { records: StudentDebtRecord[]; rawRowCount: number; duplicatesMerged: number } {
+  const rawRowCount = records.length;
+  const map = new Map<string, StudentDebtRecord & { _debtRows: number; _maxExplicitWeeks: number; _hasExplicitWeeks: boolean }>();
+
+  for (const r of records) {
+    const idNorm = r.id.trim().toLowerCase();
+    const nameNorm = normalizeText(r.student);
+    const key = idNorm ? `id:${idNorm}` : `nm:${nameNorm}|${normalizeText(r.group)}`;
+
+    const existing = map.get(key);
+    const isDebtRow = r.balance > 0.01;
+    const isExplicitWeeks = r.agingSource === 'semanas';
+
+    if (!existing) {
+      map.set(key, {
+        ...r,
+        conceptCount: 1,
+        _debtRows: isDebtRow ? 1 : 0,
+        _maxExplicitWeeks: r.weeksOverdue,
+        _hasExplicitWeeks: isExplicitWeeks,
+      });
+    } else {
+      existing.totalCharged = Math.round((existing.totalCharged + r.totalCharged) * 100) / 100;
+      existing.totalPaid = Math.round((existing.totalPaid + r.totalPaid) * 100) / 100;
+      existing.balance = Math.round((existing.balance + r.balance) * 100) / 100;
+      existing.conceptCount = (existing.conceptCount || 1) + 1;
+      if (isDebtRow) existing._debtRows += 1;
+      if (isExplicitWeeks) {
+        existing._hasExplicitWeeks = true;
+        existing._maxExplicitWeeks = Math.max(existing._maxExplicitWeeks, r.weeksOverdue);
+      }
+      // Keep richest contact info & oldest due date
+      if (!existing.phone && r.phone) existing.phone = r.phone;
+      if (!existing.tutorName && r.tutorName) existing.tutorName = r.tutorName;
+      if (!existing.tutorPhone && r.tutorPhone) existing.tutorPhone = r.tutorPhone;
+      if ((existing.group === 'Sin grupo' || !existing.group) && r.group) existing.group = r.group;
+      if (existing.semester === 'Sin semestre' && r.semester !== 'Sin semestre') existing.semester = r.semester;
+      if (existing.schedule === 'Sin horario' && r.schedule !== 'Sin horario') existing.schedule = r.schedule;
+      if (r.student.length > existing.student.length) existing.student = r.student;
+      if (r.daysOverdue !== null && (existing.daysOverdue === null || r.daysOverdue > existing.daysOverdue)) {
+        existing.daysOverdue = r.daysOverdue;
+        existing.dueDateFormatted = r.dueDateFormatted;
+      }
+    }
+  }
+
+  const consolidated: StudentDebtRecord[] = [];
+  for (const entry of map.values()) {
+    const { _debtRows, _maxExplicitWeeks, _hasExplicitWeeks, ...base } = entry;
+    let weeksOverdue = base.weeksOverdue;
+    if (base.balance <= 0.01) {
+      weeksOverdue = 0;
+    } else if (_hasExplicitWeeks) {
+      weeksOverdue = Math.max(_maxExplicitWeeks, _debtRows);
+    } else if ((base.conceptCount || 1) > 1 && _debtRows > 1) {
+      // Multiple unpaid tuition rows for the same student (e.g. 15 rows × $150 = 15 sem)
+      weeksOverdue = _debtRows;
+    } else if (base.daysOverdue !== null && base.daysOverdue > 0) {
+      weeksOverdue = Math.ceil(base.daysOverdue / 7);
+    } else if (options.weeklyFee > 0) {
+      weeksOverdue = Math.max(1, Math.ceil(base.balance / options.weeklyFee));
+    } else {
+      weeksOverdue = _debtRows > 0 ? _debtRows : 1;
+    }
+
+    const bucket = classifyBucket(weeksOverdue, base.balance);
+    consolidated.push({
+      ...base,
+      weeksOverdue,
+      bucket,
+      agingSource: (base.conceptCount || 1) > 1 && !_hasExplicitWeeks ? 'semanas' : base.agingSource,
+    });
+  }
+
+  return {
+    records: consolidated,
+    rawRowCount,
+    duplicatesMerged: Math.max(0, rawRowCount - consolidated.length),
+  };
 }
 
 export function buildDimensionSummary(
@@ -976,4 +1109,284 @@ export function buildDemoSheetData(): RawSheetData {
     rows,
     headerRowIndex: 0,
   };
+}
+
+// ---------- General Student Contact Directory (Padrón General) ----------
+
+export interface DirectoryMapping {
+  clave: string;
+  matricula: string;
+  lastNameP: string;
+  lastNameM: string;
+  firstName: string;
+  nivel: string;
+  group: string;
+  phone: string; // TELEFONO (casa / fijo / alterno)
+  cellPhone: string; // CELULAR (principal / WhatsApp)
+  tutorName: string; // opcional
+  tutorPhone: string; // opcional
+}
+
+export interface DirectoryEntry {
+  clave: string;
+  matricula: string;
+  fullName: string;
+  lastNameP: string;
+  lastNameM: string;
+  firstName: string;
+  nivel: string;
+  group: string;
+  phone: string; // principal (CELULAR preferido, sino TELEFONO)
+  altPhone: string; // secundario (TELEFONO cuando es distinto al CELULAR)
+  tutorName: string;
+  tutorPhone: string;
+}
+
+export function autoDetectDirectoryMapping(headers: string[]): DirectoryMapping {
+  const tutorExclude = /tutor|padre|madre|papa|mama|responsable|acudiente|emergencia/;
+
+  const clave = findBestHeader(headers, [/^clave$/, /\bclave\b/, /\bcodigo\b/, /\bfolio\b/]);
+  const matricula = findBestHeader(
+    headers,
+    [/^matricula$/, /\bmatricula\b/, /\bcontrol\b/, /^id$/],
+    clave ? [new RegExp(`^${normalizeText(clave)}$`)] : undefined
+  );
+  const lastNameP = findBestHeader(
+    headers,
+    [/\bapellido\s*p\b/, /\bapellido\s*paterno\b/, /\bprimer\s*apellido\b/, /\bpaterno\b/, /\bapellidos\b/],
+    [/materno/, tutorExclude]
+  );
+  const lastNameM = findBestHeader(
+    headers,
+    [/\bapellido\s*m\b/, /\bapellido\s*materno\b/, /\bsegundo\s*apellido\b/, /\bmaterno\b/],
+    [/paterno/, tutorExclude]
+  );
+  const firstName = findBestHeader(
+    headers,
+    [
+      /^nombre$/,
+      /^nombres$/,
+      /^nombre completo$/,
+      /\bnombre.*alumno\b/,
+      /\balumno\b/,
+      /\bestudiante\b/,
+      /\bnombre\b/,
+    ],
+    [
+      /nivel/,
+      /grupo/,
+      /grado/,
+      /seccion/,
+      /concepto/,
+      /escuela/,
+      /plantel/,
+      /carrera/,
+      /apellido/,
+      /tel/,
+      /cel/,
+      /whats/,
+      tutorExclude,
+    ]
+  );
+  const nivel = findBestHeader(headers, [/\bnivel\b/, /\bcarrera\b/, /\bsemestre\b/, /\bmodalidad\b/]);
+  const group = findBestHeader(headers, [
+    /\bgrado\s*grupo\b/,
+    /\bgrupo\s*grado\b/,
+    /\bgrupo.*seccion\b/,
+    /\bgrupo\b/,
+    /\bseccion\b/,
+    /\bgrado\b/,
+    /\bsalon\b/,
+  ]);
+  const cellPhone = findBestHeader(
+    headers,
+    [/^celular$/, /\bcelular\b/, /^cel$/, /\bcel\b/, /\bwhatsapp\b/, /\bmovil\b/],
+    [tutorExclude]
+  );
+  const phone = findBestHeader(
+    headers,
+    [/^telefono$/, /\btelefono\b/, /^tel$/, /\btel\b/, /\bcasa\b/, /\bfijo\b/, /\bcontacto\b/],
+    [tutorExclude, ...(cellPhone ? [new RegExp(`^${normalizeText(cellPhone)}$`)] : [])]
+  );
+  const tutorName = findBestHeader(
+    headers,
+    [
+      /\bnombre.*(tutor|padre|madre|papa|mama|responsable|acudiente)\b/,
+      /\b(tutor|padre|madre|papa|mama|responsable|acudiente).*nombre\b/,
+      /\btutor\b/,
+      /\bpadre\b/,
+      /\bmadre\b/,
+      /\bpapa\b/,
+      /\bmama\b/,
+      /\bresponsable\b/,
+    ],
+    [/tel/, /cel/, /whats/, /movil/, /correo/, /email/]
+  );
+  const tutorPhone = findBestHeader(
+    headers,
+    [
+      /\b(tel|telefono|cel|celular|whatsapp|movil).*(tutor|padre|madre|papa|mama|responsable|acudiente|emergencia)\b/,
+      /\b(tutor|padre|madre|papa|mama|responsable|acudiente|emergencia).*(tel|telefono|cel|celular|whatsapp|movil)\b/,
+      /\btel\s*2\b/,
+      /\btelefono\s*2\b/,
+      /\bcel\s*2\b/,
+    ]
+  );
+
+  return {
+    clave,
+    matricula,
+    lastNameP,
+    lastNameM,
+    firstName,
+    nivel,
+    group,
+    phone,
+    cellPhone,
+    tutorName,
+    tutorPhone,
+  };
+}
+
+function cleanPhoneDigits(raw: unknown): string {
+  const str = String(raw ?? '').trim();
+  if (!str) return '';
+  // If multiple numbers appear separated by slash/comma, keep the first valid 7+ digit number
+  const parts = str.split(/[\/,;|]+/);
+  for (const p of parts) {
+    const digits = p.replace(/\D/g, '');
+    if (digits.length >= 7) return digits;
+  }
+  return str.replace(/\D/g, '');
+}
+
+function normalizeIdKey(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function normalizeNameTokensKey(raw: string): string {
+  const tokens = normalizeText(raw)
+    .split(' ')
+    .filter((t) => t.length >= 2 && t !== 'ejemplo');
+  if (tokens.length < 2) return '';
+  return [...tokens].sort().join(' ');
+}
+
+export function processDirectoryRows(
+  rows: Record<string, unknown>[],
+  mapping: DirectoryMapping
+): DirectoryEntry[] {
+  const entries: DirectoryEntry[] = [];
+
+  for (const row of rows) {
+    const clave = String(mapping.clave ? row[mapping.clave] ?? '' : '').trim();
+    const matricula = String(mapping.matricula ? row[mapping.matricula] ?? '' : '').trim();
+    const firstName = String(mapping.firstName ? row[mapping.firstName] ?? '' : '').replace(/\s+/g, ' ').trim();
+    const lastNameP = String(mapping.lastNameP ? row[mapping.lastNameP] ?? '' : '').replace(/\s+/g, ' ').trim();
+    const lastNameM = String(mapping.lastNameM ? row[mapping.lastNameM] ?? '' : '').replace(/\s+/g, ' ').trim();
+    const nivel = String(mapping.nivel ? row[mapping.nivel] ?? '' : '').replace(/\s+/g, ' ').trim();
+    const group = String(mapping.group ? row[mapping.group] ?? '' : '').replace(/\s+/g, ' ').trim();
+
+    const rawCell = mapping.cellPhone ? cleanPhoneDigits(row[mapping.cellPhone]) : '';
+    const rawTel = mapping.phone ? cleanPhoneDigits(row[mapping.phone]) : '';
+    const primaryPhone = rawCell || rawTel;
+    const altPhone = rawCell && rawTel && rawCell !== rawTel ? rawTel : '';
+
+    const tutorName = String(mapping.tutorName ? row[mapping.tutorName] ?? '' : '').replace(/\s+/g, ' ').trim();
+    const tutorPhone = mapping.tutorPhone ? cleanPhoneDigits(row[mapping.tutorPhone]) : '';
+
+    // Build full name as "NOMBRE APELLIDO P. APELLIDO M." without duplicating already-included surnames
+    const parts: string[] = [];
+    const fnNorm = normalizeText(firstName);
+    if (firstName) parts.push(firstName);
+    if (lastNameP && !fnNorm.includes(normalizeText(lastNameP))) parts.push(lastNameP);
+    if (lastNameM && !fnNorm.includes(normalizeText(lastNameM))) parts.push(lastNameM);
+    const fullName = parts.join(' ').replace(/\s+/g, ' ').trim();
+
+    if (!clave && !matricula && !fullName) continue;
+
+    entries.push({
+      clave,
+      matricula,
+      fullName,
+      lastNameP,
+      lastNameM,
+      firstName,
+      nivel,
+      group,
+      phone: primaryPhone,
+      altPhone,
+      tutorName,
+      tutorPhone,
+    });
+  }
+
+  return entries;
+}
+
+export function enrichRecordsWithDirectory(
+  records: StudentDebtRecord[],
+  entries: DirectoryEntry[]
+): { records: StudentDebtRecord[]; matchedCount: number; phonesFilledCount: number } {
+  if (!entries || entries.length === 0 || records.length === 0) {
+    return { records, matchedCount: 0, phonesFilledCount: 0 };
+  }
+
+  const byClave = new Map<string, DirectoryEntry>();
+  const byMatricula = new Map<string, DirectoryEntry>();
+  const byNameTokens = new Map<string, DirectoryEntry>();
+
+  for (const e of entries) {
+    const ck = normalizeIdKey(e.clave);
+    if (ck) byClave.set(ck, e);
+    const mk = normalizeIdKey(e.matricula);
+    if (mk) byMatricula.set(mk, e);
+    const nk = normalizeNameTokensKey(e.fullName);
+    if (nk && !byNameTokens.has(nk)) byNameTokens.set(nk, e);
+  }
+
+  let matchedCount = 0;
+  let phonesFilledCount = 0;
+
+  const enriched = records.map((r) => {
+    const idKey = normalizeIdKey(r.id);
+    const nameKey = normalizeNameTokensKey(r.student);
+
+    const match =
+      (idKey ? byClave.get(idKey) : undefined) ||
+      (idKey ? byMatricula.get(idKey) : undefined) ||
+      (nameKey ? byNameTokens.get(nameKey) : undefined);
+
+    if (!match) return r;
+
+    matchedCount += 1;
+    const hadPhone = Boolean(r.phone);
+    const nextPhone = r.phone || match.phone;
+    const nextTutorName = r.tutorName || match.tutorName;
+    const fallbackAltPhone =
+      match.altPhone && match.altPhone !== nextPhone
+        ? match.altPhone
+        : match.phone && match.phone !== nextPhone
+          ? match.phone
+          : '';
+    const nextTutorPhone = r.tutorPhone || match.tutorPhone || fallbackAltPhone;
+    const nextId = r.id || match.matricula || match.clave;
+
+    if (!hadPhone && nextPhone) {
+      phonesFilledCount += 1;
+    }
+
+    return {
+      ...r,
+      id: nextId,
+      phone: nextPhone,
+      tutorName: nextTutorName,
+      tutorPhone: nextTutorPhone,
+    };
+  });
+
+  return { records: enriched, matchedCount, phonesFilledCount };
 }

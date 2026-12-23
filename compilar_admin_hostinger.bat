@@ -53,7 +53,7 @@ echo Pasos para Hostinger:
 echo   1. Entra a File Manager -^> public_html
 echo   2. Crea la carpeta "admin"
 echo   3. Sube TODO lo que hay DENTRO de dist-admin a public_html/admin/
-echo   4. Abre en tu navegador: https://cobaraenlinea.com/admin
+echo   4. Abre en tu navegador: https://prepaenlinea.com.mx/admin
 echo.
 explorer "%~dp0dist-admin"
 pause

@@ -18,7 +18,7 @@ export const CAMPANAS_GUIDE_META = {
   title: 'Guía Paso a Paso · Gestor de Campañas WhatsApp',
   subtitle: 'Manual práctico para Secretarias y Personal de Inscripciones',
   institution: 'Colegio de Bachilleres de Saltillo / COBARA',
-  url: 'cobaraenlinea.com/campanas/',
+  url: 'prepaenlinea.com.mx/campanas/',
   updatedLabel: 'Campaña Enero · Generación Egreso Julio 2027',
 };
 
@@ -32,7 +32,7 @@ export const CAMPANAS_GUIDE_SECTIONS: GuideSection[] = [
     steps: [
       {
         title: 'Abre el sistema en la computadora',
-        detail: 'Entra a cobaraenlinea.com/campanas/ desde Google Chrome o Microsoft Edge e inicia sesión con tu cuenta autorizada.',
+        detail: 'Entra a prepaenlinea.com.mx/campanas/ desde Google Chrome o Microsoft Edge e inicia sesión con tu cuenta autorizada.',
       },
       {
         title: 'Revisa el botón amarillo del plantel arriba',
@@ -233,7 +233,7 @@ export const CAMPANAS_GUIDE_SECTIONS: GuideSection[] = [
 ];
 
 export const DAILY_CHECKLIST = [
-  'Abrir cobaraenlinea.com/campanas/, revisar que el plantel correcto esté en amarillo y pulsar "Sincronizar".',
+  'Abrir prepaenlinea.com.mx/campanas/, revisar que el plantel correcto esté en amarillo y pulsar "Sincronizar".',
   'Revisar en la tabla qué alumnos quedaron en "Respondió" o "Cita en plantel" para dar seguimiento primero.',
   'Subir fichas nuevas (por Excel, Captura Rápida o Fotos con QR) y revisar teléfonos a 10 dígitos.',
   'Enviar 1 tanda controlada de hasta 20 WhatsApps al Padre / Tutor, esperar unos minutos antes de otra tanda.',

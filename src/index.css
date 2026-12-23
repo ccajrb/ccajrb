@@ -32,10 +32,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+.print-only {
+  display: none;
+}
+
 @media print {
   @page {
     size: letter;
     margin: 12mm;
+  }
+
+  .print-only {
+    display: block !important;
   }
 
   html,
@@ -44,6 +52,8 @@
     color: #0f172a !important;
     height: auto !important;
     overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .no-print {
@@ -85,6 +95,30 @@
   .print-sheet {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  @page cobranza-landscape {
+    size: letter landscape;
+    margin: 7mm;
+  }
+
+  .print-sheet-landscape {
+    page: cobranza-landscape;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+  }
+
+  .print-sheet-landscape table {
+    width: 100% !important;
+    table-layout: auto !important;
+  }
+
+  .print-sheet-landscape th,
+  .print-sheet-landscape td {
+    padding: 3px 4px !important;
+    font-size: 8.5px !important;
+    line-height: 1.2 !important;
   }
 
   .print-sheet thead {

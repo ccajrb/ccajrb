@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowUpDown,
   BarChart3,
+  BookUser,
   Check,
   CheckCircle2,
   Cloud,
@@ -39,13 +40,17 @@ import {
   AgingBucketId,
   AgingMode,
   ColumnMapping,
+  DirectoryEntry,
   RawSheetData,
   StudentDebtRecord,
   autoDetectMapping,
   buildDemoSheetData,
   buildDimensionSummary,
+  consolidateRecordsByStudent,
+  enrichRecordsWithDirectory,
   extractSheetRows,
   formatMxn,
+  formatPhoneDisplay,
   processRecords,
   readWorkbookFromFile,
 } from '../utils/cobranzaParser';
@@ -55,10 +60,12 @@ import {
   CobranzaCampus,
   CobranzaCashier,
   CobranzaContact,
+  CobranzaDirectoryMeta,
   CobranzaPlan,
   CobranzaSnapshot,
   PLAN_STATUS_META,
   buildStudentKey,
+  fetchCobranzaDirectory,
   formatShortDateEs,
   listCobranzaCashiers,
   listCobranzaContacts,
@@ -73,10 +80,10 @@ import {
   CobranzaHistoryTab,
   CobranzaPlansTab,
 } from './CobranzaManagementTabs';
-
+import { CobranzaDirectoryTab } from './CobranzaDirectoryTab';
 import { CobranzaPrintableListsTab } from './CobranzaPrintableListsTab';
 
-type MainSection = 'reporte' | 'imprimibles' | 'historial' | 'planes' | 'cajeras';
+type MainSection = 'reporte' | 'imprimibles' | 'directorio' | 'historial' | 'planes' | 'cajeras';
 type ViewTab = 'listado' | 'resumen' | 'grafica';
 type StatusFilter = 'deudores' | 'todos' | AgingBucketId;
 type SortKey = 'weeks' | 'balance' | 'student' | 'group';
@@ -86,7 +93,9 @@ const SETTINGS_STORAGE_KEY = 'cobranza_aging_settings_v1';
 const ACTIVE_CASHIER_KEY = 'cobranza_active_cashier_v1';
 
 const MAPPING_FIELDS: { key: keyof ColumnMapping; label: string; required?: boolean }[] = [
-  { key: 'student', label: 'Nombre del alumno', required: true },
+  { key: 'student', label: 'Nombre(s) del alumno', required: true },
+  { key: 'lastNameP', label: 'Apellido paterno (opcional)' },
+  { key: 'lastNameM', label: 'Apellido materno (opcional)' },
   { key: 'balance', label: 'Saldo / Adeudo pendiente', required: true },
   { key: 'group', label: 'Grupo / Sección' },
   { key: 'semester', label: 'Semestre / Grado' },
@@ -168,6 +177,8 @@ export const CobranzaApp: React.FC = () => {
   const [sheetData, setSheetData] = useState<RawSheetData | null>(null);
   const [mapping, setMapping] = useState<ColumnMapping>({
     student: '',
+    lastNameP: '',
+    lastNameM: '',
     id: '',
     phone: '',
     tutorName: '',
@@ -190,6 +201,7 @@ export const CobranzaApp: React.FC = () => {
   const initialSettings = useMemo(() => loadSavedSettings(), []);
   const [agingMode, setAgingMode] = useState<AgingMode>(initialSettings.agingMode);
   const [weeklyFee, setWeeklyFee] = useState<number>(initialSettings.weeklyFee);
+  const [consolidateByStudent, setConsolidateByStudent] = useState<boolean>(true);
   const [cutoffDateStr, setCutoffDateStr] = useState<string>(() =>
     new Date().toISOString().slice(0, 10)
   );
@@ -224,6 +236,8 @@ export const CobranzaApp: React.FC = () => {
   const [snapshots, setSnapshots] = useState<CobranzaSnapshot[]>([]);
   const [contacts, setContacts] = useState<CobranzaContact[]>([]);
   const [plans, setPlans] = useState<CobranzaPlan[]>([]);
+  const [directoryMeta, setDirectoryMeta] = useState<CobranzaDirectoryMeta | null>(null);
+  const [directoryEntries, setDirectoryEntries] = useState<DirectoryEntry[]>([]);
 
   // Follow-up & Save snapshot modals
   const [followUpTarget, setFollowUpTarget] = useState<{
@@ -254,6 +268,7 @@ export const CobranzaApp: React.FC = () => {
         setSnapshots([]);
         setContacts([]);
         setPlans([]);
+        setDirectoryMeta(null);
         setAuthReady(true);
         return;
       }
@@ -283,16 +298,21 @@ export const CobranzaApp: React.FC = () => {
         if (activeRole) {
           setCloudLoading(true);
           try {
-            const [cList, sList, cntList, pList] = await Promise.all([
+            const [cList, sList, cntList, pList, dirData] = await Promise.all([
               listCobranzaCashiers(),
               listCobranzaSnapshots(),
               listCobranzaContacts(),
               listCobranzaPlans(),
+              fetchCobranzaDirectory().catch(() => null),
             ]);
             setCashiers(cList);
             setSnapshots(sList);
             setContacts(cntList);
             setPlans(pList);
+            if (dirData) {
+              setDirectoryMeta(dirData.meta);
+              setDirectoryEntries(dirData.entries);
+            }
             setActiveCashierId((prev) => {
               if (prev && cList.some((c) => c.id === prev && c.active)) return prev;
               const firstActive = cList.find((c) => c.active);
@@ -443,13 +463,37 @@ export const CobranzaApp: React.FC = () => {
     });
   };
 
-  const allRecords = useMemo(() => {
-    if (!sheetData) return [];
-    return processRecords(sheetData.rows, mapping, {
+  const parsedRaw = useMemo(() => {
+    if (!sheetData) return { records: [] as StudentDebtRecord[], rawRowCount: 0, duplicatesMerged: 0 };
+    const rawList = processRecords(sheetData.rows, mapping, {
       agingMode,
       cutoffDateStr,
       weeklyFee,
     });
+    if (!consolidateByStudent) {
+      return { records: rawList, rawRowCount: rawList.length, duplicatesMerged: 0 };
+    }
+    return consolidateRecordsByStudent(rawList, { weeklyFee });
+  }, [sheetData, mapping, agingMode, cutoffDateStr, weeklyFee, consolidateByStudent]);
+
+  const enrichedData = useMemo(
+    () => enrichRecordsWithDirectory(parsedRaw.records, directoryEntries),
+    [parsedRaw.records, directoryEntries]
+  );
+
+  const allRecords = enrichedData.records;
+  const debtorsWithoutPhoneCount = useMemo(
+    () => allRecords.filter((r) => r.bucket !== 'al_corriente' && !r.phone).length,
+    [allRecords]
+  );
+  const duplicatesMergedCount = useMemo(() => {
+    if (!sheetData) return 0;
+    const rawList = processRecords(sheetData.rows, mapping, {
+      agingMode,
+      cutoffDateStr,
+      weeklyFee,
+    });
+    return consolidateRecordsByStudent(rawList, { weeklyFee }).duplicatesMerged;
   }, [sheetData, mapping, agingMode, cutoffDateStr, weeklyFee]);
 
   const uniqueGroupCodes = useMemo(
@@ -756,6 +800,8 @@ export const CobranzaApp: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F6F7F5] text-[#0F1F2E] font-sans flex flex-col">
+      {/* Default browser print to Letter Horizontal (Landscape) for all Cobranza reports */}
+      <style media="print">{`@page { size: letter landscape; margin: 7mm; }`}</style>
       <input
         ref={fileInputRef}
         type="file"
@@ -849,19 +895,27 @@ export const CobranzaApp: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
-                    exportCobranzaPdf({
-                      allRecords: scopedRecords,
-                      filteredRecords,
-                      byGroup,
-                      filterLabel: activeFilterLabel,
-                      cashierName: activeCashierName,
-                    })
-                  }
+                  onClick={() => exportCobranzaPdf({
+                    allRecords: scopedRecords,
+                    filteredRecords,
+                    byGroup,
+                    filterLabel: activeFilterLabel,
+                    cashierName: activeCashierName,
+                  })}
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0F1F2E] hover:bg-[#1E354A] text-white text-xs font-semibold cursor-pointer"
+                  title="Descargar PDF en formato horizontal"
                 >
                   <FileText className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">PDF</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-[#CBD6D8] bg-white hover:border-[#0F766E] text-[#0F1F2E] text-xs font-semibold cursor-pointer"
+                  title="Imprimir reporte en formato horizontal"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">Imprimir</span>
                 </button>
                 <button
                   type="button"
@@ -906,6 +960,7 @@ export const CobranzaApp: React.FC = () => {
             {[
               { id: 'reporte' as MainSection, label: 'Reporte actual', icon: FileSpreadsheet, badge: sheetData ? allRecords.length : null },
               { id: 'imprimibles' as MainSection, label: 'Listas imprimibles', icon: Printer, badge: sheetData ? byGroup.filter((g) => g.debtorsCount > 0).length : null },
+              { id: 'directorio' as MainSection, label: 'Directorio', icon: BookUser, badge: directoryEntries.length > 0 ? directoryEntries.length : null },
               { id: 'historial' as MainSection, label: 'Historial y comparativa', icon: History, badge: isStaffAuthorized ? snapshots.length : null },
               { id: 'planes' as MainSection, label: 'Acuerdos y planes', icon: Handshake, badge: isStaffAuthorized ? openPlansCount : null },
               { id: 'cajeras' as MainSection, label: 'Cajeras', icon: Users, badge: isStaffAuthorized ? activeCashiersCount : null },
@@ -972,6 +1027,28 @@ export const CobranzaApp: React.FC = () => {
             activePlanByKey={activePlanByKey}
             onGoToReport={() => setMainSection('reporte')}
             onLoadDemo={handleLoadDemo}
+          />
+        )}
+
+        {mainSection === 'directorio' && (
+          <CobranzaDirectoryTab
+            meta={directoryMeta}
+            entries={directoryEntries}
+            matchedDebtorsCount={enrichedData.matchedCount}
+            phonesFilledCount={enrichedData.phonesFilledCount}
+            totalDebtorsLoaded={allRecords.length}
+            isStaffAuthorized={isStaffAuthorized}
+            isAdmin={isAdmin}
+            staffLabel={activeCashierName}
+            onDirectoryUpdated={(nextMeta, nextEntries) => {
+              setDirectoryMeta(nextMeta);
+              setDirectoryEntries(nextEntries);
+            }}
+            onRequestAuth={(reason) => {
+              setAuthReason(reason);
+              setAuthModalOpen(true);
+            }}
+            onShowToast={showToast}
           />
         )}
 
@@ -1152,9 +1229,24 @@ export const CobranzaApp: React.FC = () => {
               </div>
             </div>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-5 print:space-y-3">
+              {/* Print-only landscape header for Reporte actual */}
+              <div className="print-only bg-[#0F1F2E] text-white px-4 py-2.5 rounded-sm">
+                <p className="text-[9px] font-mono uppercase tracking-wider text-[#99F6E4]">
+                  Reporte de Deudores y Cobranza · Formato horizontal
+                </p>
+                <div className="flex items-baseline justify-between gap-4">
+                  <h2 className="text-base font-extrabold">{activeFilterLabel}</h2>
+                  <p className="text-[10px] text-[#CBE4E0] font-mono">
+                    Corte: {formatShortDateEs(cutoffDateStr)}
+                    {activeCashierName ? ` · Cajera: ${activeCashierName}` : ''}
+                    {' · '}Saldo: {formatMxn(stats.totalBalance)}
+                  </p>
+                </div>
+              </div>
+
               {/* Source File + Controls Bar */}
-              <section className="rounded-xl border border-[#D4DCDE] bg-white p-4 space-y-3">
+              <section className="no-print rounded-xl border border-[#D4DCDE] bg-white p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2.5 min-w-0">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#E9F5F2] text-[#0F766E] font-mono text-xs font-semibold truncate max-w-xs">
@@ -1239,6 +1331,66 @@ export const CobranzaApp: React.FC = () => {
                   </div>
                 </div>
 
+                {duplicatesMergedCount > 0 && (
+                  <div className="rounded-lg border border-[#A7D8CE] bg-[#F2FAF8] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="text-[#0F766E]">
+                      {consolidateByStudent ? (
+                        <>
+                          Se agruparon <strong>{parsedRaw.rawRowCount}</strong> filas de cargos en{' '}
+                          <strong>{allRecords.length}</strong> alumnos únicos (sumando sus adeudos y
+                          contando semanas vencidas).
+                        </>
+                      ) : (
+                        <>
+                          Mostrando filas sin agrupar (se detectaron{' '}
+                          <strong>{duplicatesMergedCount}</strong> cargos repetidos del mismo alumno).
+                        </>
+                      )}
+                    </span>
+                    <label className="inline-flex items-center gap-1.5 font-semibold text-[#0F1F2E] cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={consolidateByStudent}
+                        onChange={(e) => setConsolidateByStudent(e.target.checked)}
+                        className="accent-[#0F766E] w-3.5 h-3.5 cursor-pointer"
+                      />
+                      <span>Agrupar por alumno</span>
+                    </label>
+                  </div>
+                )}
+
+                {enrichedData.phonesFilledCount > 0 ? (
+                  <div className="rounded-lg border border-[#A7D8CE] bg-[#E9F5F2] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#0F766E]">
+                    <span>
+                      Teléfonos completados desde <strong>Directorio</strong>:{' '}
+                      <strong>{enrichedData.phonesFilledCount}</strong> alumno(s) con celular /
+                      teléfono listo para WhatsApp y listas imprimibles.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMainSection('directorio')}
+                      className="font-bold underline cursor-pointer shrink-0"
+                    >
+                      Ver directorio
+                    </button>
+                  </div>
+                ) : debtorsWithoutPhoneCount > 0 && directoryEntries.length === 0 ? (
+                  <div className="rounded-lg border border-[#F2D591] bg-[#FEF8E8] px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#92400E]">
+                    <span>
+                      Hay <strong>{debtorsWithoutPhoneCount}</strong> deudor(es) sin teléfono en
+                      este Excel. Sube tu listado general en <strong>Directorio</strong> una sola
+                      vez para llenar celulares y teléfonos automáticamente.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setMainSection('directorio')}
+                      className="px-2.5 py-1 rounded-md bg-[#0F766E] hover:bg-[#115E59] text-white font-bold cursor-pointer shrink-0"
+                    >
+                      Ir a Directorio
+                    </button>
+                  </div>
+                ) : null}
+
                 {showMapper && (
                   <div className="pt-3 border-t border-[#E5EAEB] space-y-3">
                     <p className="text-xs text-[#4C6069]">
@@ -1272,7 +1424,7 @@ export const CobranzaApp: React.FC = () => {
               </section>
 
               {/* Executive KPI Row */}
-              <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 print:grid-cols-4 print:gap-2">
                 <div className="rounded-xl border border-[#D4DCDE] bg-white p-4">
                   <p className="font-mono text-[10px] uppercase tracking-wider text-[#526370] font-semibold">
                     Alumnos en filtro
@@ -1318,7 +1470,7 @@ export const CobranzaApp: React.FC = () => {
               </section>
 
               {/* Clickable Delinquency Aging Buckets */}
-              <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              <section className="no-print grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 {stats.buckets.map((b) => {
                   const active = statusFilter === b.id;
                   return (
@@ -1358,8 +1510,8 @@ export const CobranzaApp: React.FC = () => {
               </section>
 
               {/* Tabs + Filters */}
-              <section className="rounded-xl border border-[#D4DCDE] bg-white overflow-hidden">
-                <div className="px-4 py-3 border-b border-[#E5EAEB] flex flex-wrap items-center justify-between gap-3 bg-[#F8FAFA]">
+              <section className="rounded-xl border border-[#D4DCDE] bg-white overflow-hidden print:rounded-none print:border-0 print:overflow-visible print-sheet print-sheet-landscape">
+                <div className="no-print px-4 py-3 border-b border-[#E5EAEB] flex flex-wrap items-center justify-between gap-3 bg-[#F8FAFA]">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[
                       { id: 'listado' as ViewTab, label: 'Listado de deudores', icon: Users },
@@ -1396,7 +1548,7 @@ export const CobranzaApp: React.FC = () => {
                 </div>
 
                 {/* Filter Strip */}
-                <div className="px-4 py-3 border-b border-[#EDF1F2] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+                <div className="no-print px-4 py-3 border-b border-[#EDF1F2] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
                   <label className="relative lg:col-span-2 flex items-center">
                     <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3" />
                     <input
@@ -1552,7 +1704,7 @@ export const CobranzaApp: React.FC = () => {
                               </button>
                             </th>
                             <th className="px-3 py-2.5">Estado de contacto</th>
-                            <th className="px-4 py-2.5 text-right">Acciones</th>
+                            <th className="px-4 py-2.5 text-right print:hidden">Acciones</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[#EDF1F2]">
@@ -1577,12 +1729,16 @@ export const CobranzaApp: React.FC = () => {
                               const waPhone = normalizeWaPhone(r.phone);
                               return (
                                 <tr key={`${r.rowNum}-${r.id}`} className="hover:bg-[#F7FAFA]">
-                                  <td className="px-4 py-2.5">
-                                    <p className="font-semibold text-[#0F1F2E]">{r.student}</p>
-                                    <p className="font-mono text-[10px] text-[#64748B]">
-                                      {r.id || '—'} · {r.schedule}
-                                    </p>
-                                  </td>
+                                    <td className="px-4 py-2.5">
+                                      <p className="font-semibold text-[#0F1F2E]">{r.student}</p>
+                                      <p className="font-mono text-[10px] text-[#64748B]">
+                                        {r.id || '—'} · {r.schedule}
+                                        {r.phone ? ` · ${formatPhoneDisplay(r.phone)}` : ''}
+                                        {r.tutorPhone && r.tutorPhone !== r.phone
+                                          ? ` / ${formatPhoneDisplay(r.tutorPhone)}`
+                                          : ''}
+                                      </p>
+                                    </td>
                                   <td className="px-3 py-2.5 font-medium text-[#0F1F2E]">{r.group}</td>
                                   <td className="px-3 py-2.5 text-[#4C6069]">{r.semester}</td>
                                   <td className="px-3 py-2.5">
@@ -1624,7 +1780,7 @@ export const CobranzaApp: React.FC = () => {
                                       )}
                                     </div>
                                   </td>
-                                  <td className="px-4 py-2.5 text-right">
+                                  <td className="px-4 py-2.5 text-right print:hidden">
                                     {r.bucket !== 'al_corriente' ? (
                                       <div className="inline-flex items-center gap-1.5">
                                         <button

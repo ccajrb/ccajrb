@@ -53,7 +53,7 @@ echo Pasos para Hostinger:
 echo   1. Entra a File Manager -^> public_html
 echo   2. Crea la carpeta "minisplit"
 echo   3. Sube TODO lo que hay DENTRO de dist-minisplit a public_html/minisplit/
-echo   4. Abre en tu navegador: https://cobaraenlinea.com/minisplit
+echo   4. Abre en tu navegador: https://prepaenlinea.com.mx/minisplit
 echo.
 explorer "%~dp0dist-minisplit"
 pause

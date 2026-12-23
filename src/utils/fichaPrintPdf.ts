@@ -32,14 +32,14 @@ export const CAMPUS_PRINT_HEADERS: Record<CampusId, CampusPrintHeaderConfig> = {
     title: 'COLEGIO DE BACHILLERES DE SALTILLO',
     address: 'ZARAGOZA 702, CENTRO, SALTILLO, COAHUILA',
     defaultPrefix: 'CBDS-2027-',
-    defaultQrBaseUrl: 'https://cobaraenlinea.com/',
+    defaultQrBaseUrl: 'https://prepaenlinea.com.mx/',
     rgb: [11, 36, 62],
   },
   'ramos-arizpe': {
     title: 'COLEGIO DE BACHILLERES DE RAMOS ARIZPE',
     address: 'MANUEL ACUÑA 102 Y OCAMPO, RAMOS ARIZPE, COAHUILA',
     defaultPrefix: 'COBARA-2027-',
-    defaultQrBaseUrl: 'https://cobaraenlinea.com/ramos-arizpe',
+    defaultQrBaseUrl: 'https://prepaenlinea.com.mx/ramos-arizpe',
     rgb: [11, 36, 62],
   },
 };
@@ -68,7 +68,7 @@ export function formatConsecutiveFolio(prefix: string, num: number): string {
 }
 
 export function buildSlipQrUrl(baseUrl: string, folio: string): string {
-  const cleanBase = baseUrl.trim() || 'https://cobaraenlinea.com/';
+  const cleanBase = baseUrl.trim() || 'https://prepaenlinea.com.mx/';
   try {
     const url = new URL(cleanBase);
     if (folio.trim()) {

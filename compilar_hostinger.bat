@@ -66,7 +66,7 @@ echo Pasos para Hostinger:
 echo   1. Entra a File Manager -^> public_html
 echo   2. Borra el index.html y la carpeta assets anteriores
 echo   3. Sube TODO el contenido de la carpeta dist (incluyendo .htaccess)
-echo   4. Recarga cobaraenlinea.com con Ctrl + F5
+echo   4. Recarga prepaenlinea.com.mx con Ctrl + F5
 echo.
 explorer "%~dp0dist"
 pause

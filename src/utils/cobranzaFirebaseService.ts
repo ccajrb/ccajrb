@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   orderBy,
@@ -15,6 +16,7 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import {
   AgingBucketId,
+  DirectoryEntry,
   StudentDebtRecord,
   formatMxn,
 } from './cobranzaParser';
@@ -1105,6 +1107,238 @@ export async function deleteCobranzaPlan(planId: string): Promise<void> {
   const path = `cobranzaPlans/${planId}`;
   try {
     await deleteDoc(doc(db, 'cobranzaPlans', planId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ---------- Reusable Student Contact Directory (Padrón General) ----------
+
+const DIRECTORY_DOC_ID = 'main';
+
+export interface CobranzaDirectoryMeta {
+  id: string;
+  fileName: string;
+  totalEntries: number;
+  withPhoneCount: number;
+  withAltPhoneCount: number;
+  withTutorCount: number;
+  chunkCount: number;
+  updatedByUid: string;
+  updatedByName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface CompactDirectoryRow {
+  c: string; // clave
+  m: string; // matricula
+  n: string; // fullName
+  lp: string; // lastNameP
+  lm: string; // lastNameM
+  fn: string; // firstName
+  nv: string; // nivel
+  g: string; // group
+  p: string; // primary phone (CELULAR preferred)
+  a: string; // alt phone (TELEFONO)
+  tn: string; // tutorName
+  tp: string; // tutorPhone
+}
+
+function chunkDirectoryRows(
+  rows: CompactDirectoryRow[],
+  maxChars = 650000
+): { partIndex: number; rowCount: number; rowsJson: string }[] {
+  const chunks: { partIndex: number; rowCount: number; rowsJson: string }[] = [];
+  let bucket: CompactDirectoryRow[] = [];
+  let approxLen = 2;
+
+  for (const r of rows) {
+    const serialized = JSON.stringify(r);
+    if (bucket.length > 0 && approxLen + serialized.length + 1 > maxChars) {
+      chunks.push({
+        partIndex: chunks.length,
+        rowCount: bucket.length,
+        rowsJson: JSON.stringify(bucket),
+      });
+      bucket = [];
+      approxLen = 2;
+    }
+    bucket.push(r);
+    approxLen += serialized.length + 1;
+  }
+
+  chunks.push({
+    partIndex: chunks.length,
+    rowCount: bucket.length,
+    rowsJson: JSON.stringify(bucket),
+  });
+
+  return chunks;
+}
+
+export async function fetchCobranzaDirectory(): Promise<{
+  meta: CobranzaDirectoryMeta;
+  entries: DirectoryEntry[];
+} | null> {
+  if (!auth.currentUser) return null;
+  const metaPath = `cobranzaDirectory/${DIRECTORY_DOC_ID}`;
+  try {
+    const metaSnap = await getDoc(doc(db, 'cobranzaDirectory', DIRECTORY_DOC_ID));
+    if (!metaSnap.exists()) return null;
+    const data = metaSnap.data();
+    const meta: CobranzaDirectoryMeta = {
+      id: String(data.id || metaSnap.id),
+      fileName: String(data.fileName || ''),
+      totalEntries: Number(data.totalEntries || 0),
+      withPhoneCount: Number(data.withPhoneCount || 0),
+      withAltPhoneCount: Number(data.withAltPhoneCount || 0),
+      withTutorCount: Number(data.withTutorCount || 0),
+      chunkCount: Number(data.chunkCount || 1),
+      updatedByUid: String(data.updatedByUid || ''),
+      updatedByName: String(data.updatedByName || ''),
+      createdAt: toIso(data.createdAt),
+      updatedAt: toIso(data.updatedAt),
+    };
+
+    const chunksSnap = await getDocs(
+      query(
+        collection(db, 'cobranzaDirectory', DIRECTORY_DOC_ID, 'chunks'),
+        orderBy('partIndex', 'asc'),
+        limit(20)
+      )
+    );
+
+    const entries: DirectoryEntry[] = [];
+    for (const d of chunksSnap.docs) {
+      const raw = d.data().rowsJson;
+      if (typeof raw === 'string') {
+        const parsed = JSON.parse(raw) as CompactDirectoryRow[];
+        if (Array.isArray(parsed)) {
+          parsed.forEach((r) => {
+            entries.push({
+              clave: r.c || '',
+              matricula: r.m || '',
+              fullName: r.n || '',
+              lastNameP: r.lp || '',
+              lastNameM: r.lm || '',
+              firstName: r.fn || '',
+              nivel: r.nv || '',
+              group: r.g || '',
+              phone: r.p || '',
+              altPhone: r.a || '',
+              tutorName: r.tn || '',
+              tutorPhone: r.tp || '',
+            });
+          });
+        }
+      }
+    }
+
+    return { meta, entries };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, metaPath);
+  }
+}
+
+export async function saveCobranzaDirectory(input: {
+  fileName: string;
+  entries: DirectoryEntry[];
+  updatedByName: string;
+}): Promise<CobranzaDirectoryMeta> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Debes iniciar sesión para guardar el directorio en la nube.');
+
+  const metaRef = doc(db, 'cobranzaDirectory', DIRECTORY_DOC_ID);
+  const metaPath = `cobranzaDirectory/${DIRECTORY_DOC_ID}`;
+
+  const compact: CompactDirectoryRow[] = input.entries.slice(0, 25000).map((e) => ({
+    c: clampStr(e.clave, 40),
+    m: clampStr(e.matricula, 40),
+    n: clampStr(e.fullName, 160),
+    lp: clampStr(e.lastNameP, 60),
+    lm: clampStr(e.lastNameM, 60),
+    fn: clampStr(e.firstName, 80),
+    nv: clampStr(e.nivel, 60),
+    g: clampStr(e.group, 80),
+    p: clampStr(e.phone, 20),
+    a: clampStr(e.altPhone, 20),
+    tn: clampStr(e.tutorName, 140),
+    tp: clampStr(e.tutorPhone, 20),
+  }));
+
+  const chunks = chunkDirectoryRows(compact);
+  if (chunks.length > 20) {
+    throw new Error('El listado general excede el tamaño máximo permitido.');
+  }
+
+  const withPhoneCount = compact.filter((r) => Boolean(r.p)).length;
+  const withAltPhoneCount = compact.filter((r) => Boolean(r.a)).length;
+  const withTutorCount = compact.filter((r) => Boolean(r.tn || r.tp)).length;
+  const fileName = clampStr(input.fileName, 180) || 'Directorio.xlsx';
+  const updatedByName = clampStr(input.updatedByName, 120);
+
+  try {
+    const existingSnap = await getDoc(metaRef);
+    const existingCreatedAt = existingSnap.exists() ? existingSnap.data().createdAt : null;
+
+    const batch = writeBatch(db);
+    batch.set(metaRef, {
+      id: DIRECTORY_DOC_ID,
+      fileName,
+      totalEntries: compact.length,
+      withPhoneCount,
+      withAltPhoneCount,
+      withTutorCount,
+      chunkCount: chunks.length,
+      updatedByUid: uid,
+      updatedByName,
+      createdAt: existingCreatedAt || serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    chunks.forEach((ch) => {
+      const chunkId = `chunk_${ch.partIndex}`;
+      batch.set(doc(db, 'cobranzaDirectory', DIRECTORY_DOC_ID, 'chunks', chunkId), {
+        id: chunkId,
+        partIndex: ch.partIndex,
+        rowCount: ch.rowCount,
+        rowsJson: ch.rowsJson,
+        updatedByUid: uid,
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    await batch.commit();
+
+    const nowIso = new Date().toISOString();
+    return {
+      id: DIRECTORY_DOC_ID,
+      fileName,
+      totalEntries: compact.length,
+      withPhoneCount,
+      withAltPhoneCount,
+      withTutorCount,
+      chunkCount: chunks.length,
+      updatedByUid: uid,
+      updatedByName,
+      createdAt: existingSnap.exists() ? toIso(existingCreatedAt) : nowIso,
+      updatedAt: nowIso,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, metaPath);
+  }
+}
+
+export async function deleteCobranzaDirectory(chunkCount: number): Promise<void> {
+  const path = `cobranzaDirectory/${DIRECTORY_DOC_ID}`;
+  try {
+    const batch = writeBatch(db);
+    for (let i = 0; i < Math.max(1, chunkCount); i++) {
+      batch.delete(doc(db, 'cobranzaDirectory', DIRECTORY_DOC_ID, 'chunks', `chunk_${i}`));
+    }
+    batch.delete(doc(db, 'cobranzaDirectory', DIRECTORY_DOC_ID));
+    await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

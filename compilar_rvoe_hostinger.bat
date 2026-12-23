@@ -23,7 +23,7 @@ echo ========================================================
 echo  COMPILACION EXITOSA!
 echo  Sube el contenido de "dist-rvoe" a:
 echo  public_html/rvoe/  en Hostinger
-echo  URL final: https://cobaraenlinea.com/rvoe/
+echo  URL final: https://prepaenlinea.com.mx/rvoe/
 echo ========================================================
 explorer "%~dp0dist-rvoe"
 pause

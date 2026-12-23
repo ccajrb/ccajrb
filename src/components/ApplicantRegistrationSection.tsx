@@ -1207,7 +1207,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
     try {
       await saveCloudPricing(payloadConcepts);
       onPricingUpdated?.(payloadConcepts);
-      setPricingMessage('Precios actualizados en la nube. Ya se reflejan en "Pagar en línea" en cobaraenlinea.com.');
+      setPricingMessage('Precios actualizados en la nube. Ya se reflejan en "Pagar en línea" en prepaenlinea.com.mx.');
     } catch (err) {
       setPricingError(
         err instanceof Error && err.message.includes('permission')
@@ -2002,7 +2002,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                         {staffUsername ? ` · ${staffUsername}` : ''}
                       </p>
                       <p className={`text-[11px] sm:text-xs ${theme.conversionSubText}`}>
-                        {staffEmail || 'Conectado a Firebase'} · Sincronizado en vivo con cobaraenlinea.com
+                        {staffEmail || 'Conectado a Firebase'} · Sincronizado en vivo con prepaenlinea.com.mx
                       </p>
                     </div>
                   </div>

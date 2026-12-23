@@ -53,7 +53,7 @@ echo Pasos para Hostinger:
 echo   1. Entra a File Manager -^> public_html
 echo   2. Crea la carpeta "belleza"
 echo   3. Sube TODO lo que hay DENTRO de dist-belleza a public_html/belleza/
-echo   4. Abre en tu navegador: https://cobaraenlinea.com/belleza
+echo   4. Abre en tu navegador: https://prepaenlinea.com.mx/belleza
 echo.
 explorer "%~dp0dist-belleza"
 pause

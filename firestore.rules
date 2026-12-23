@@ -529,6 +529,43 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidCobranzaDirectory(data, docId) {
+      return data.keys().hasAll([
+          'id', 'fileName', 'totalEntries', 'withPhoneCount', 'withAltPhoneCount',
+          'withTutorCount', 'chunkCount', 'updatedByUid', 'updatedByName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'fileName', 'totalEntries', 'withPhoneCount', 'withAltPhoneCount',
+          'withTutorCount', 'chunkCount', 'updatedByUid', 'updatedByName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.totalEntries is int && data.totalEntries >= 0 && data.totalEntries <= 25000 &&
+        data.withPhoneCount is int && data.withPhoneCount >= 0 && data.withPhoneCount <= 25000 &&
+        data.withAltPhoneCount is int && data.withAltPhoneCount >= 0 && data.withAltPhoneCount <= 25000 &&
+        data.withTutorCount is int && data.withTutorCount >= 0 && data.withTutorCount <= 25000 &&
+        data.chunkCount is int && data.chunkCount >= 1 && data.chunkCount <= 20 &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCobranzaDirectoryChunk(data, chunkId) {
+      return data.keys().hasAll(['id', 'partIndex', 'rowCount', 'rowsJson', 'updatedByUid', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'partIndex', 'rowCount', 'rowsJson', 'updatedByUid', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.id == chunkId &&
+        data.partIndex is int && data.partIndex >= 0 && data.partIndex < 20 &&
+        data.rowCount is int && data.rowCount >= 0 && data.rowCount <= 10000 &&
+        data.rowsJson is string && data.rowsJson.size() >= 2 && data.rowsJson.size() <= 750000 &&
+        isValidId(data.updatedByUid) &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. Collection Rules
 
     // Admin grants
@@ -918,6 +955,47 @@ service cloud.firestore {
           'status', 'installments', 'paidAmount', 'cashierId', 'cashierName', 'updatedAt'
         ]);
       allow delete: if isValidId(planId) && isAdmin();
+    }
+
+    // Cobranza: Reusable student contact directory & compact chunks
+    match /cobranzaDirectory/{dirId} {
+      allow get: if isValidId(dirId) && isActiveStaff();
+      allow list: if isActiveStaff();
+      allow create: if isValidId(dirId) &&
+        isActiveStaff() &&
+        isValidCobranzaDirectory(incoming(), dirId) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(dirId) &&
+        isActiveStaff() &&
+        isValidCobranzaDirectory(incoming(), dirId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(dirId) && isAdmin();
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(dirId) && isValidId(chunkId) && isActiveStaff() &&
+          exists(/databases/$(database)/documents/cobranzaDirectory/$(dirId));
+        allow list: if isActiveStaff() &&
+          exists(/databases/$(database)/documents/cobranzaDirectory/$(dirId));
+        allow create: if isValidId(dirId) && isValidId(chunkId) &&
+          isActiveStaff() &&
+          existsAfter(/databases/$(database)/documents/cobranzaDirectory/$(dirId)) &&
+          isValidCobranzaDirectoryChunk(incoming(), chunkId) &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(dirId) && isValidId(chunkId) &&
+          isActiveStaff() &&
+          existsAfter(/databases/$(database)/documents/cobranzaDirectory/$(dirId)) &&
+          isValidCobranzaDirectoryChunk(incoming(), chunkId) &&
+          incoming().id == existing().id &&
+          incoming().updatedByUid == request.auth.uid &&
+          incoming().updatedAt == request.time;
+        allow delete: if isValidId(dirId) && isValidId(chunkId) && isAdmin();
+      }
     }
   }
 }

@@ -279,8 +279,9 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
               <span>Listas imprimibles por grupo</span>
             </h2>
             <p className="text-xs text-[#526370] mt-0.5">
-              Genera hojas tamaño carta listas para imprimir o descargar en PDF (una por grupo o
-              corridas), ideales para cajeras, prefectura o entrega en salón.
+              Genera hojas tamaño carta en <strong>formato horizontal</strong> listas para imprimir
+              o descargar en PDF (una por grupo o corridas), ideales para cajeras, prefectura o
+              entrega en salón.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -291,7 +292,7 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#0F766E] bg-white hover:bg-[#E9F5F2] text-[#0F766E] text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <FileDown className="w-4 h-4" />
-              <span>Descargar PDF</span>
+              <span>Descargar PDF (horizontal)</span>
             </button>
             <button
               type="button"
@@ -300,7 +301,7 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0F1F2E] hover:bg-[#1E354A] text-white text-xs font-bold cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimir listas</span>
+              <span>Imprimir horizontal</span>
             </button>
           </div>
         </div>
@@ -589,7 +590,7 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
           {printableGroups.map((grp, gIdx) => (
             <article
               key={grp.groupLabel}
-              className={`print-sheet bg-white border border-[#D4DCDE] rounded-xl shadow-sm overflow-hidden print:rounded-none print:border-0 print:shadow-none ${
+              className={`print-sheet print-sheet-landscape bg-white border border-[#D4DCDE] rounded-xl shadow-sm overflow-hidden print:rounded-none print:border-0 print:shadow-none print:overflow-visible ${
                 gIdx > 0 && onePerPage ? 'print-break-before' : gIdx > 0 ? 'print:mt-6' : ''
               }`}
             >
@@ -636,44 +637,46 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                 <table className="w-full border-collapse text-xs text-left">
                   <thead>
                     <tr className="bg-[#F4F6F5] border-b border-[#0F1F2E] text-[#0F1F2E] font-mono text-[10px] uppercase">
-                      <th className="px-2 py-2 border-r border-[#DCE3E5] text-center w-8">#</th>
-                      <th className="px-2.5 py-2 border-r border-[#DCE3E5] min-w-[165px]">
+                      <th className="px-2 py-2 border-r border-[#DCE3E5] text-center w-8 print:w-6">#</th>
+                      <th className="px-2.5 py-2 border-r border-[#DCE3E5] min-w-[165px] print:min-w-0">
                         Alumno (nombre completo)
                       </th>
                       {showPhone && (
-                        <th className="px-2 py-2 border-r border-[#DCE3E5] whitespace-nowrap w-28">
+                        <th className="px-2 py-2 border-r border-[#DCE3E5] whitespace-nowrap w-28 print:w-auto">
                           Tel. Alumno
                         </th>
                       )}
                       {showTutor && (
                         <>
-                          <th className="px-2.5 py-2 border-r border-[#DCE3E5] min-w-[160px]">
+                          <th className="px-2.5 py-2 border-r border-[#DCE3E5] min-w-[160px] print:min-w-0">
                             Padre / Tutor (nombre completo)
                           </th>
-                          <th className="px-2 py-2 border-r border-[#DCE3E5] whitespace-nowrap w-28">
+                          <th className="px-2 py-2 border-r border-[#DCE3E5] whitespace-nowrap w-28 print:w-auto">
                             Tel. Padre / Tutor
                           </th>
                         </>
                       )}
-                      <th className="px-2 py-2 border-r border-[#DCE3E5] text-center w-16">
+                      <th className="px-2 py-2 border-r border-[#DCE3E5] text-center w-16 print:w-auto">
                         Atraso
                       </th>
                       {showBalance && (
-                        <th className="px-2 py-2 border-r border-[#DCE3E5] text-right w-24">
+                        <th className="px-2 py-2 border-r border-[#DCE3E5] text-right w-24 print:w-auto">
                           Saldo
                         </th>
                       )}
                       {showTracking && (
-                        <th className="px-2 py-2 border-r border-[#DCE3E5] w-36">
-                          Últ. seguimiento / Plan
+                        <th className="px-2 py-2 border-r border-[#DCE3E5] w-36 print:w-auto">
+                          Últ. seg. / Plan
                         </th>
                       )}
                       {showManualCols && (
                         <>
-                          <th className="px-2 py-2 border-r border-[#DCE3E5] text-center w-20">
+                          <th className="px-2 py-2 border-r border-[#DCE3E5] text-center w-20 print:w-16">
                             Fecha / Inv.
                           </th>
-                          <th className="px-2 py-2 min-w-[130px]">Observaciones / Acuerdo</th>
+                          <th className="px-2 py-2 min-w-[130px] print:min-w-[80px]">
+                            Observaciones / Acuerdo
+                          </th>
                         </>
                       )}
                     </tr>
@@ -715,9 +718,15 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                               <div className="font-semibold text-[#0F1F2E] leading-snug whitespace-normal break-words">
                                 {r.student}
                               </div>
-                              {(r.id || r.schedule) && (
-                                <div className="text-[10px] text-[#64748B] leading-tight">
-                                  {[r.id ? `Mat. ${r.id}` : '', r.schedule]
+                              {(r.id || r.schedule || (r.conceptCount && r.conceptCount > 1)) && (
+                                <div className="text-[10px] print:text-[7.5px] text-[#64748B] leading-tight">
+                                  {[
+                                    r.id ? `Mat. ${r.id}` : '',
+                                    r.schedule,
+                                    r.conceptCount && r.conceptCount > 1
+                                      ? `${r.conceptCount} cargos`
+                                      : '',
+                                  ]
                                     .filter(Boolean)
                                     .join(' · ')}
                                 </div>

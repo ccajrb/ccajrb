@@ -182,12 +182,12 @@ export function exportCobranzaPdf(params: {
   cashierName?: string;
 }): void {
   const { allRecords, filteredRecords, byGroup, filterLabel, cashierName } = params;
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
-  const PAGE_W = 215.9;
-  const PAGE_H = 279.4;
-  const M = 14;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' });
+  const PAGE_W = 279.4;
+  const PAGE_H = 215.9;
+  const M = 10;
   const W = PAGE_W - M * 2;
-  const MAX_Y = PAGE_H - 16;
+  const MAX_Y = PAGE_H - 13;
 
   const NAVY: [number, number, number] = [15, 31, 46];
   const TEAL: [number, number, number] = [15, 118, 110];
@@ -198,17 +198,17 @@ export function exportCobranzaPdf(params: {
 
   const drawHeader = (subtitle: string) => {
     doc.setFillColor(...NAVY);
-    doc.rect(0, 0, PAGE_W, 20, 'F');
+    doc.rect(0, 0, PAGE_W, 18, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
     doc.setTextColor(255, 255, 255);
-    doc.text(pdfSafe('REPORTE DE DEUDORES Y SALDOS PENDIENTES'), M, 9.5);
+    doc.text(pdfSafe('REPORTE DE DEUDORES Y SALDOS PENDIENTES'), M, 8.5);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.6);
     doc.setTextColor(186, 230, 224);
     const extra = cashierName ? ` | Cajera: ${cashierName}` : '';
-    doc.text(pdfSafe(`${subtitle}${extra} | Generado: ${new Date().toLocaleString('es-MX')}`), M, 15.2);
-    return 27;
+    doc.text(pdfSafe(`${subtitle}${extra} | Generado: ${new Date().toLocaleString('es-MX')}`), M, 13.8);
+    return 23;
   };
 
   let y = drawHeader(filterLabel);
@@ -235,31 +235,31 @@ export function exportCobranzaPdf(params: {
     const bx = M + i * (boxW + 3);
     doc.setFillColor(...BG);
     doc.setDrawColor(...BORDER);
-    doc.roundedRect(bx, y, boxW, 17, 1.5, 1.5, 'FD');
+    doc.roundedRect(bx, y, boxW, 15.5, 1.5, 1.5, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.5);
     doc.setTextColor(...MUTED);
-    doc.text(pdfSafe(k.lbl), bx + 3, y + 5.5);
+    doc.text(pdfSafe(k.lbl), bx + 3, y + 5);
     doc.setFontSize(10.5);
     doc.setTextColor(...k.col);
-    doc.text(pdfSafe(k.val), bx + 3, y + 12.8);
+    doc.text(pdfSafe(k.val), bx + 3, y + 11.8);
   });
-  y += 23;
+  y += 21;
 
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
+  doc.setFontSize(8.8);
   doc.setTextColor(...NAVY);
   doc.text('Resumen por semanas de atraso', M, y);
-  y += 4;
+  y += 3.5;
   doc.setFillColor(...NAVY);
-  doc.rect(M, y, W, 6.2, 'F');
-  doc.setFontSize(7.2);
+  doc.rect(M, y, W, 6, 'F');
+  doc.setFontSize(7.1);
   doc.setTextColor(255, 255, 255);
-  doc.text('Rango de morosidad', M + 2.5, y + 4.3);
-  doc.text('Alumnos', M + 78, y + 4.3, { align: 'right' });
-  doc.text('Saldo pendiente', M + 132, y + 4.3, { align: 'right' });
-  doc.text('% del adeudo', PAGE_W - M - 2.5, y + 4.3, { align: 'right' });
-  y += 6.2;
+  doc.text('Rango de morosidad', M + 2.5, y + 4.1);
+  doc.text('Alumnos', M + 125, y + 4.1, { align: 'right' });
+  doc.text('Saldo pendiente', M + 195, y + 4.1, { align: 'right' });
+  doc.text('% del adeudo', PAGE_W - M - 2.5, y + 4.1, { align: 'right' });
+  y += 6;
 
   AGING_BUCKETS.forEach((b, idx) => {
     const list = allRecords.filter((r) => r.bucket === b.id);
@@ -267,112 +267,207 @@ export function exportCobranzaPdf(params: {
     const pct = totalBalance > 0 ? Math.round((sum / totalBalance) * 100) : 0;
     if (idx % 2 === 1) {
       doc.setFillColor(...BG);
-      doc.rect(M, y, W, 5.8, 'F');
+      doc.rect(M, y, W, 5.4, 'F');
     }
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.6);
+    doc.setFontSize(7.4);
     doc.setTextColor(...(b.id === 'al_corriente' ? TEAL : NAVY));
-    doc.text(pdfSafe(`${b.label} (${b.hint})`), M + 2.5, y + 4);
+    doc.text(pdfSafe(`${b.label} (${b.hint})`), M + 2.5, y + 3.8);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...NAVY);
-    doc.text(String(list.length), M + 78, y + 4, { align: 'right' });
-    doc.text(pdfSafe(formatMxn(sum)), M + 132, y + 4, { align: 'right' });
-    doc.text(`${pct}%`, PAGE_W - M - 2.5, y + 4, { align: 'right' });
+    doc.text(String(list.length), M + 125, y + 3.8, { align: 'right' });
+    doc.text(pdfSafe(formatMxn(sum)), M + 195, y + 3.8, { align: 'right' });
+    doc.text(`${pct}%`, PAGE_W - M - 2.5, y + 3.8, { align: 'right' });
     doc.setDrawColor(...BORDER);
-    doc.line(M, y + 5.8, PAGE_W - M, y + 5.8);
-    y += 5.8;
+    doc.line(M, y + 5.4, PAGE_W - M, y + 5.4);
+    y += 5.4;
   });
-  y += 7;
+  y += 6;
 
   ensureSpace(24);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
+  doc.setFontSize(8.8);
   doc.setTextColor(...NAVY);
   doc.text('Resumen por grupo', M, y);
-  y += 4;
+  y += 3.5;
   doc.setFillColor(...TEAL);
-  doc.rect(M, y, W, 6.2, 'F');
+  doc.rect(M, y, W, 6, 'F');
   doc.setFontSize(7);
   doc.setTextColor(255, 255, 255);
-  doc.text('Grupo', M + 2.5, y + 4.3);
-  doc.text('Alum.', M + 58, y + 4.3, { align: 'right' });
-  doc.text('Deud.', M + 76, y + 4.3, { align: 'right' });
-  doc.text('1s / 2s / 3s / 4+s', M + 118, y + 4.3, { align: 'right' });
-  doc.text('% Mora', M + 142, y + 4.3, { align: 'right' });
-  doc.text('Saldo', PAGE_W - M - 2.5, y + 4.3, { align: 'right' });
-  y += 6.2;
+  doc.text('Grupo / Sección', M + 2.5, y + 4.1);
+  doc.text('Alum.', M + 115, y + 4.1, { align: 'right' });
+  doc.text('Deud.', M + 138, y + 4.1, { align: 'right' });
+  doc.text('1s / 2s / 3s / 4+s', M + 185, y + 4.1, { align: 'right' });
+  doc.text('% Mora', M + 215, y + 4.1, { align: 'right' });
+  doc.text('Saldo pendiente', PAGE_W - M - 2.5, y + 4.1, { align: 'right' });
+  y += 6;
 
-  byGroup.slice(0, 20).forEach((g, idx) => {
-    ensureSpace(6);
-    if (idx % 2 === 1) {
-      doc.setFillColor(...BG);
-      doc.rect(M, y, W, 5.6, 'F');
-    }
-    doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.2);
-    doc.setTextColor(...NAVY);
-    doc.text(pdfSafe(g.label).slice(0, 28), M + 2.5, y + 3.9);
-    doc.setFont('helvetica', 'normal');
-    doc.text(String(g.totalStudents), M + 58, y + 3.9, { align: 'right' });
-    doc.text(String(g.debtorsCount), M + 76, y + 3.9, { align: 'right' });
-    doc.text(
-      `${g.bucketCounts.sem_1} / ${g.bucketCounts.sem_2} / ${g.bucketCounts.sem_3} / ${g.bucketCounts.sem_4_plus}`,
-      M + 118,
-      y + 3.9,
-      { align: 'right' }
-    );
-    doc.text(`${g.delinquencyPct}%`, M + 142, y + 3.9, { align: 'right' });
-    doc.text(pdfSafe(formatMxn(g.totalBalance)), PAGE_W - M - 2.5, y + 3.9, { align: 'right' });
-    y += 5.6;
-  });
-  y += 7;
-
-  ensureSpace(20);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(9);
-  doc.setTextColor(...NAVY);
-  doc.text(pdfSafe(`Listado detallado (${filteredRecords.length} registros)`), M, y);
-  y += 4;
-  doc.setFillColor(...NAVY);
-  doc.rect(M, y, W, 6.2, 'F');
-  doc.setFontSize(6.9);
-  doc.setTextColor(255, 255, 255);
-  doc.text('Alumno', M + 2, y + 4.3);
-  doc.text('Grupo', M + 74, y + 4.3);
-  doc.text('Semestre', M + 96, y + 4.3);
-  doc.text('Horario', M + 124, y + 4.3);
-  doc.text('Atraso', M + 150, y + 4.3);
-  doc.text('Saldo', PAGE_W - M - 2, y + 4.3, { align: 'right' });
-  y += 6.2;
-
-  filteredRecords.forEach((r, idx) => {
-    ensureSpace(5.5);
+  byGroup.forEach((g, idx) => {
+    ensureSpace(5.6);
     if (idx % 2 === 1) {
       doc.setFillColor(...BG);
       doc.rect(M, y, W, 5.2, 'F');
     }
-    const bLabel = AGING_BUCKETS.find((b) => b.id === r.bucket)?.shortLabel || '';
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.9);
-    doc.setTextColor(...NAVY);
-    doc.text(pdfSafe(r.student).slice(0, 38), M + 2, y + 3.6);
-    doc.text(pdfSafe(r.group).slice(0, 11), M + 74, y + 3.6);
-    doc.text(pdfSafe(r.semester).slice(0, 14), M + 96, y + 3.6);
-    doc.text(pdfSafe(r.schedule).slice(0, 12), M + 124, y + 3.6);
-    doc.setTextColor(...(r.bucket === 'al_corriente' ? TEAL : RED));
     doc.setFont('helvetica', 'bold');
-    doc.text(pdfSafe(bLabel), M + 150, y + 3.6);
-    doc.text(pdfSafe(formatMxn(r.balance)), PAGE_W - M - 2, y + 3.6, { align: 'right' });
+    doc.setFontSize(7);
+    doc.setTextColor(...NAVY);
+    doc.text(pdfSafe(g.label).slice(0, 48), M + 2.5, y + 3.6);
+    doc.setFont('helvetica', 'normal');
+    doc.text(String(g.totalStudents), M + 115, y + 3.6, { align: 'right' });
+    doc.text(String(g.debtorsCount), M + 138, y + 3.6, { align: 'right' });
+    doc.text(
+      `${g.bucketCounts.sem_1} / ${g.bucketCounts.sem_2} / ${g.bucketCounts.sem_3} / ${g.bucketCounts.sem_4_plus}`,
+      M + 185,
+      y + 3.6,
+      { align: 'right' }
+    );
+    doc.text(`${g.delinquencyPct}%`, M + 215, y + 3.6, { align: 'right' });
+    doc.text(pdfSafe(formatMxn(g.totalBalance)), PAGE_W - M - 2.5, y + 3.6, { align: 'right' });
     y += 5.2;
+  });
+  y += 6;
+
+  // Detailed landscape list including phone & tutor columns
+  const cols = [
+    { key: 'num', lbl: '#', w: 8, align: 'center' as const },
+    { key: 'id', lbl: 'Clave/Mat.', w: 18 },
+    { key: 'student', lbl: 'Alumno (nombre completo)', w: 62 },
+    { key: 'group', lbl: 'Grupo / Sección', w: 40 },
+    { key: 'phone', lbl: 'Tel. Alumno', w: 25 },
+    { key: 'tutor', lbl: 'Padre / Tutor', w: 45 },
+    { key: 'tutorPhone', lbl: 'Tel. Alterno / Tutor', w: 25 },
+    { key: 'bucket', lbl: 'Atraso', w: 16, align: 'center' as const },
+    { key: 'balance', lbl: 'Saldo', w: 20.4, align: 'right' as const },
+  ];
+  const colSum = cols.reduce((s, c) => s + c.w, 0);
+  const colScale = W / colSum;
+  cols.forEach((c) => {
+    c.w *= colScale;
+  });
+
+  const drawDetailHeader = () => {
+    doc.setFillColor(...NAVY);
+    doc.rect(M, y, W, 6.2, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.8);
+    doc.setTextColor(255, 255, 255);
+    let x = M;
+    cols.forEach((c) => {
+      const tx =
+        c.align === 'right'
+          ? x + c.w - 1.5
+          : c.align === 'center'
+            ? x + c.w / 2
+            : x + 1.5;
+      doc.text(pdfSafe(c.lbl), tx, y + 4.3, { align: c.align || 'left' });
+      x += c.w;
+    });
+    y += 6.2;
+  };
+
+  ensureSpace(20);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.8);
+  doc.setTextColor(...NAVY);
+  doc.text(pdfSafe(`Listado detallado (${filteredRecords.length} registros)`), M, y);
+  y += 3.5;
+  drawDetailHeader();
+
+  filteredRecords.forEach((r, idx) => {
+    const stuCol = cols[2];
+    const grpCol = cols[3];
+    const tutCol = cols[5];
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.5);
+    const stuLines = doc.splitTextToSize(pdfSafe(r.student), Math.max(15, stuCol.w - 2.6)) as string[];
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.2);
+    const grpLines = doc.splitTextToSize(pdfSafe(r.group), Math.max(12, grpCol.w - 2.6)) as string[];
+    const tutLines = r.tutorName
+      ? (doc.splitTextToSize(pdfSafe(r.tutorName), Math.max(12, tutCol.w - 2.6)) as string[])
+      : [];
+    const maxLines = Math.max(1, stuLines.length, grpLines.length, tutLines.length);
+    const rowH = Math.max(5.8, maxLines * 2.9 + 2.6);
+
+    if (y + rowH > MAX_Y) {
+      doc.addPage();
+      y = drawHeader(`${filterLabel} (cont.)`);
+      drawDetailHeader();
+    }
+    if (idx % 2 === 1) {
+      doc.setFillColor(...BG);
+      doc.rect(M, y, W, rowH, 'F');
+    }
+    doc.setDrawColor(...BORDER);
+    doc.line(M, y + rowH, PAGE_W - M, y + rowH);
+
+    const bLabel = AGING_BUCKETS.find((b) => b.id === r.bucket)?.shortLabel || '';
+    const midY = y + rowH / 2 + 1;
+    let x = M;
+    cols.forEach((c) => {
+      const tx =
+        c.align === 'right'
+          ? x + c.w - 1.5
+          : c.align === 'center'
+            ? x + c.w / 2
+            : x + 1.5;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.4);
+      doc.setTextColor(...NAVY);
+      switch (c.key) {
+        case 'num':
+          doc.setTextColor(...MUTED);
+          doc.text(String(idx + 1), tx, midY, { align: 'center' });
+          break;
+        case 'id':
+          doc.text(pdfSafe(r.id || '—').slice(0, 14), x + 1.5, midY);
+          break;
+        case 'student':
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(6.5);
+          doc.text(stuLines, x + 1.5, y + (rowH - stuLines.length * 2.8) / 2 + 2.1);
+          break;
+        case 'group':
+          doc.setFontSize(6.2);
+          doc.text(grpLines, x + 1.5, y + (rowH - grpLines.length * 2.8) / 2 + 2.1);
+          break;
+        case 'phone':
+          doc.text(pdfSafe(formatPhoneDisplay(r.phone) || '—'), x + 1.5, midY);
+          break;
+        case 'tutor':
+          if (tutLines.length > 0) {
+            doc.text(tutLines, x + 1.5, y + (rowH - tutLines.length * 2.8) / 2 + 2.1);
+          } else {
+            doc.setTextColor(...MUTED);
+            doc.text('—', x + 1.5, midY);
+          }
+          break;
+        case 'tutorPhone':
+          doc.text(pdfSafe(formatPhoneDisplay(r.tutorPhone) || '—'), x + 1.5, midY);
+          break;
+        case 'bucket':
+          doc.setTextColor(...(r.bucket === 'al_corriente' ? TEAL : RED));
+          doc.setFont('helvetica', 'bold');
+          doc.text(pdfSafe(r.bucket === 'al_corriente' ? 'Corr.' : bLabel), tx, midY, { align: 'center' });
+          break;
+        case 'balance':
+          doc.setTextColor(...(r.balance > 0 ? RED : TEAL));
+          doc.setFont('helvetica', 'bold');
+          doc.text(pdfSafe(formatMxn(r.balance)), tx, midY, { align: 'right' });
+          break;
+      }
+      x += c.w;
+    });
+    y += rowH;
   });
 
   const totalPages = doc.getNumberOfPages();
   for (let p = 1; p <= totalPages; p++) {
     doc.setPage(p);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7);
+    doc.setFontSize(6.8);
     doc.setTextColor(...MUTED);
-    doc.text(pdfSafe(`Reporte de cobranza · Página ${p} de ${totalPages}`), PAGE_W / 2, PAGE_H - 7, { align: 'center' });
+    doc.text(pdfSafe(`Reporte de cobranza (horizontal) · Página ${p} de ${totalPages}`), PAGE_W / 2, PAGE_H - 6, { align: 'center' });
   }
 
   const dateTag = new Date().toISOString().slice(0, 10);
@@ -432,12 +527,12 @@ export function exportComparisonExcel(cmp: SnapshotComparison): void {
 }
 
 export function exportComparisonPdf(cmp: SnapshotComparison): void {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
-  const PAGE_W = 215.9;
-  const PAGE_H = 279.4;
-  const M = 14;
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' });
+  const PAGE_W = 279.4;
+  const PAGE_H = 215.9;
+  const M = 10;
   const W = PAGE_W - M * 2;
-  const MAX_Y = PAGE_H - 16;
+  const MAX_Y = PAGE_H - 13;
 
   const NAVY: [number, number, number] = [15, 31, 46];
   const TEAL: [number, number, number] = [15, 118, 110];
@@ -448,20 +543,20 @@ export function exportComparisonPdf(cmp: SnapshotComparison): void {
 
   const drawHeader = () => {
     doc.setFillColor(...NAVY);
-    doc.rect(0, 0, PAGE_W, 21, 'F');
+    doc.rect(0, 0, PAGE_W, 19, 'F');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(12);
     doc.setTextColor(255, 255, 255);
-    doc.text(pdfSafe('COMPARATIVA DE RECUPERACION DE COBRANZA'), M, 9.5);
+    doc.text(pdfSafe('COMPARATIVA DE RECUPERACION DE COBRANZA'), M, 8.8);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
+    doc.setFontSize(7.8);
     doc.setTextColor(186, 230, 224);
     doc.text(
       pdfSafe(`${cmp.base.label} (${cmp.base.cutoffDate})  vs  ${cmp.curr.label} (${cmp.curr.cutoffDate})`),
       M,
-      15.5
+      14.5
     );
-    return 28;
+    return 24;
   };
 
   let y = drawHeader();
@@ -481,16 +576,16 @@ export function exportComparisonPdf(cmp: SnapshotComparison): void {
     const bx = M + i * (boxW + 3);
     doc.setFillColor(...BG);
     doc.setDrawColor(...BORDER);
-    doc.roundedRect(bx, y, boxW, 17, 1.5, 1.5, 'FD');
+    doc.roundedRect(bx, y, boxW, 16, 1.5, 1.5, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(6.2);
     doc.setTextColor(...MUTED);
-    doc.text(pdfSafe(k.lbl), bx + 3, y + 5.5);
+    doc.text(pdfSafe(k.lbl), bx + 3, y + 5);
     doc.setFontSize(10.5);
     doc.setTextColor(...k.col);
-    doc.text(pdfSafe(k.val), bx + 3, y + 12.8);
+    doc.text(pdfSafe(k.val), bx + 3, y + 12);
   });
-  y += 24;
+  y += 22;
 
   doc.setFillColor(...NAVY);
   doc.rect(M, y, W, 6.2, 'F');
@@ -498,10 +593,11 @@ export function exportComparisonPdf(cmp: SnapshotComparison): void {
   doc.setFontSize(6.9);
   doc.setTextColor(255, 255, 255);
   doc.text('Alumno', M + 2, y + 4.3);
-  doc.text('Grupo', M + 74, y + 4.3);
-  doc.text('Estatus', M + 96, y + 4.3);
-  doc.text('Ant.', M + 134, y + 4.3, { align: 'right' });
-  doc.text('Actual', M + 158, y + 4.3, { align: 'right' });
+  doc.text('Grupo / Sección', M + 96, y + 4.3);
+  doc.text('Teléfono', M + 148, y + 4.3);
+  doc.text('Estatus', M + 178, y + 4.3);
+  doc.text('Ant.', M + 216, y + 4.3, { align: 'right' });
+  doc.text('Actual', M + 239, y + 4.3, { align: 'right' });
   doc.text('Recup./Dif.', PAGE_W - M - 2, y + 4.3, { align: 'right' });
   y += 6.2;
 
@@ -515,17 +611,18 @@ export function exportComparisonPdf(cmp: SnapshotComparison): void {
       doc.rect(M, y, W, 5.2, 'F');
     }
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(6.8);
+    doc.setFontSize(6.7);
     doc.setTextColor(...NAVY);
-    doc.text(pdfSafe(r.studentName).slice(0, 38), M + 2, y + 3.6);
-    doc.text(pdfSafe(r.group).slice(0, 10), M + 74, y + 3.6);
+    doc.text(pdfSafe(r.studentName).slice(0, 52), M + 2, y + 3.6);
+    doc.text(pdfSafe(r.group).slice(0, 28), M + 96, y + 3.6);
+    doc.text(pdfSafe(formatPhoneDisplay(r.phone) || '—'), M + 148, y + 3.6);
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(...(r.delta > 0 ? TEAL : r.delta < 0 ? RED : MUTED));
-    doc.text(pdfSafe(COMP_STATUS_LABELS[r.status]), M + 96, y + 3.6);
+    doc.text(pdfSafe(COMP_STATUS_LABELS[r.status]), M + 178, y + 3.6);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(...NAVY);
-    doc.text(pdfSafe(formatMxn(r.baseBalance)), M + 134, y + 3.6, { align: 'right' });
-    doc.text(pdfSafe(formatMxn(r.currBalance)), M + 158, y + 3.6, { align: 'right' });
+    doc.text(pdfSafe(formatMxn(r.baseBalance)), M + 216, y + 3.6, { align: 'right' });
+    doc.text(pdfSafe(formatMxn(r.currBalance)), M + 239, y + 3.6, { align: 'right' });
     doc.setFont('helvetica', 'bold');
     doc.setTextColor(...(r.delta > 0 ? TEAL : r.delta < 0 ? RED : MUTED));
     const sign = r.delta > 0 ? '+' : '';
@@ -729,14 +826,13 @@ export function exportGroupListsPdf(params: {
 
   if (groups.length === 0) return;
 
-  const useLandscape = showTutor || showManualCols || (showTracking && showPhone && showBalance);
   const doc = new jsPDF({
-    orientation: useLandscape ? 'landscape' : 'portrait',
+    orientation: 'landscape',
     unit: 'mm',
     format: 'letter',
   });
-  const PAGE_W = useLandscape ? 279.4 : 215.9;
-  const PAGE_H = useLandscape ? 215.9 : 279.4;
+  const PAGE_W = 279.4;
+  const PAGE_H = 215.9;
   const M = 10;
   const W = PAGE_W - M * 2;
   const MAX_Y = PAGE_H - 14;

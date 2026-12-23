@@ -53,7 +53,7 @@ echo Pasos para Hostinger:
 echo   1. Entra a File Manager -^> public_html
 echo   2. Crea la carpeta "reparacion-pc"
 echo   3. Sube TODO lo que hay DENTRO de dist-reparacion-pc a public_html/reparacion-pc/
-echo   4. Abre en tu navegador: https://cobaraenlinea.com/reparacion-pc
+echo   4. Abre en tu navegador: https://prepaenlinea.com.mx/reparacion-pc
 echo.
 explorer "%~dp0dist-reparacion-pc"
 pause
