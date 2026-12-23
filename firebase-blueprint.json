@@ -891,6 +891,152 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "partIndex", "rowCount", "rowsJson", "updatedByUid", "updatedAt"]
+    },
+    "CobranzaCashCut": {
+      "title": "CobranzaCashCut",
+      "description": "Saved cash register cut (corte de caja) with system totals, expense totals, physical count reconciliation (arqueo), and cashier breakdown. Admin-only.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "periodType": {
+          "type": "string",
+          "enum": ["diario", "semanal", "mensual", "anual", "rango"]
+        },
+        "periodKey": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "periodLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "dateFrom": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "dateTo": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "campus": {
+          "type": "string",
+          "enum": ["saltillo", "ramos-arizpe", "ambos"]
+        },
+        "scopeType": {
+          "type": "string",
+          "enum": ["general", "cajera"]
+        },
+        "cashierFilter": { "type": "string", "maxLength": 120 },
+        "sourceFileName": { "type": "string", "maxLength": 200 },
+        "includeGlobalInvoice": { "type": "boolean" },
+        "totalRows": { "type": "integer" },
+        "totalFolios": { "type": "integer" },
+        "cancelledCount": { "type": "integer" },
+        "globalInvoiceTotal": { "type": "number" },
+        "totalIngresos": { "type": "number" },
+        "totalEgresos": { "type": "number" },
+        "totalEsperado": { "type": "number" },
+        "totalFisico": { "type": "number" },
+        "diffTotal": { "type": "number" },
+        "efectivoEsperado": { "type": "number" },
+        "efectivoFisico": { "type": "number" },
+        "openpayTotal": { "type": "number" },
+        "summaryJson": { "type": "string", "minLength": 2, "maxLength": 400000 },
+        "arqueoJson": { "type": "string", "minLength": 2, "maxLength": 120000 },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "chunkCount": { "type": "integer" },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "title", "periodType", "periodKey", "periodLabel", "dateFrom", "dateTo",
+        "campus", "scopeType", "cashierFilter", "sourceFileName", "includeGlobalInvoice",
+        "totalRows", "totalFolios", "cancelledCount", "globalInvoiceTotal",
+        "totalIngresos", "totalEgresos", "totalEsperado", "totalFisico", "diffTotal",
+        "efectivoEsperado", "efectivoFisico", "openpayTotal",
+        "summaryJson", "arqueoJson", "notes", "chunkCount",
+        "createdByUid", "createdByName", "createdAt", "updatedAt"
+      ]
+    },
+    "CobranzaCashCutChunk": {
+      "title": "CobranzaCashCutChunk",
+      "description": "Compact serialized JSON chunk of payment rows belonging to a saved cash cut. Admin-only.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partIndex": { "type": "integer" },
+        "rowCount": { "type": "integer" },
+        "rowsJson": { "type": "string", "minLength": 2, "maxLength": 750000 },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "partIndex", "rowCount", "rowsJson", "createdByUid", "createdAt"]
+    },
+    "CobranzaExpense": {
+      "title": "CobranzaExpense",
+      "description": "Registered cash outflow / expense (egreso / salida de caja) deducted during cash cut reconciliation. Admin-only.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "expenseDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "concept": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "paymentMethod": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "amount": { "type": "number" },
+        "cashierName": { "type": "string", "maxLength": 120 },
+        "recipient": { "type": "string", "maxLength": 160 },
+        "folioRef": { "type": "string", "maxLength": 80 },
+        "campus": {
+          "type": "string",
+          "enum": ["saltillo", "ramos-arizpe", "ambos"]
+        },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "expenseDate", "concept", "category", "paymentMethod", "amount",
+        "cashierName", "recipient", "folioRef", "campus", "notes",
+        "createdByUid", "createdByName", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -977,6 +1123,18 @@
     "/cobranzaDirectory/{dirId}/chunks/{chunkId}": {
       "schema": { "$ref": "#/entities/CobranzaDirectoryChunk" },
       "description": "Compact JSON chunks containing student contact rows for matching debtor reports."
+    },
+    "/cobranzaCashCuts/{cutId}": {
+      "schema": { "$ref": "#/entities/CobranzaCashCut" },
+      "description": "Saved cash register cuts (cortes de caja) and reconciliation counts. Strictly Admin-only."
+    },
+    "/cobranzaCashCuts/{cutId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/CobranzaCashCutChunk" },
+      "description": "Compact serialized JSON chunks of payment rows for a saved cash cut. Strictly Admin-only."
+    },
+    "/cobranzaExpenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/CobranzaExpense" },
+      "description": "Cash register expenses/outflows (egresos y salidas). Strictly Admin-only."
     }
   }
 }

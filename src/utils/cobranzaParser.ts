@@ -1029,8 +1029,13 @@ export function formatMxn(amount: number): string {
 }
 
 export function formatPhoneDisplay(raw?: string): string {
-  const digits = String(raw || '').replace(/\D/g, '');
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  const digits = str.replace(/\D/g, '');
   if (!digits) return '';
+  if (digits.length === 7) {
+    return `${digits.slice(0, 3)} ${digits.slice(3)}`;
+  }
   if (digits.length === 10) {
     return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`;
   }
@@ -1039,6 +1044,14 @@ export function formatPhoneDisplay(raw?: string): string {
   }
   if (digits.length === 13 && digits.startsWith('521')) {
     return `${digits.slice(3, 6)} ${digits.slice(6, 9)} ${digits.slice(9)}`;
+  }
+  if (digits.length === 20) {
+    return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 10)} / ${digits.slice(10, 13)} ${digits.slice(13, 16)} ${digits.slice(16, 20)}`;
+  }
+  if (digits.length === 30) {
+    return [0, 10, 20]
+      .map((i) => `${digits.slice(i, i + 3)} ${digits.slice(i + 3, i + 6)} ${digits.slice(i + 6, i + 10)}`)
+      .join(' / ');
   }
   return digits;
 }

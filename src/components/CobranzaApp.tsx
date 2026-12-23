@@ -82,8 +82,9 @@ import {
 } from './CobranzaManagementTabs';
 import { CobranzaDirectoryTab } from './CobranzaDirectoryTab';
 import { CobranzaPrintableListsTab } from './CobranzaPrintableListsTab';
+import { CortesCajaTab } from './CortesCajaTab';
 
-type MainSection = 'reporte' | 'imprimibles' | 'directorio' | 'historial' | 'planes' | 'cajeras';
+type MainSection = 'reporte' | 'imprimibles' | 'directorio' | 'historial' | 'planes' | 'cajeras' | 'cortes';
 type ViewTab = 'listado' | 'resumen' | 'grafica';
 type StatusFilter = 'deudores' | 'todos' | AgingBucketId;
 type SortKey = 'weeks' | 'balance' | 'student' | 'group';
@@ -168,7 +169,10 @@ function buildReminderMessage(student: string, weeks: number, balance: number, g
 function normalizeWaPhone(raw: string): string {
   const d = raw.replace(/\D/g, '');
   if (d.length === 10) return `52${d}`;
-  return d;
+  if (d.length === 20 || d.length === 30) return `52${d.slice(0, 10)}`;
+  if (d.length === 12 && d.startsWith('52')) return d;
+  if (d.length === 13 && d.startsWith('521')) return `52${d.slice(3)}`;
+  return d.length > 12 ? `52${d.slice(0, 10)}` : d;
 }
 
 export const CobranzaApp: React.FC = () => {
@@ -964,6 +968,7 @@ export const CobranzaApp: React.FC = () => {
               { id: 'historial' as MainSection, label: 'Historial y comparativa', icon: History, badge: isStaffAuthorized ? snapshots.length : null },
               { id: 'planes' as MainSection, label: 'Acuerdos y planes', icon: Handshake, badge: isStaffAuthorized ? openPlansCount : null },
               { id: 'cajeras' as MainSection, label: 'Cajeras', icon: Users, badge: isStaffAuthorized ? activeCashiersCount : null },
+              { id: 'cortes' as MainSection, label: 'Cortes de caja', icon: Lock, badge: null },
             ].map((item) => {
               const Icon = item.icon;
               const active = mainSection === item.id;
@@ -1125,6 +1130,21 @@ export const CobranzaApp: React.FC = () => {
               'Inicia sesión para registrar a las cajeras encargadas de emitir reportes, llamar o escribir por WhatsApp a deudores y dar seguimiento a convenios.'
             )
           ))}
+
+        {mainSection === 'cortes' && (
+          <CortesCajaTab
+            authReady={authReady}
+            isSignedIn={Boolean(currentUser)}
+            isAdmin={isAdmin}
+            staffLabel={activeCashierName}
+            cashiersCatalog={cashiers}
+            onRequestAuth={(reason) => {
+              setAuthReason(reason);
+              setAuthModalOpen(true);
+            }}
+            onShowToast={showToast}
+          />
+        )}
 
         {mainSection === 'reporte' &&
           (!sheetData ? (
@@ -1658,7 +1678,7 @@ export const CobranzaApp: React.FC = () => {
                         </label>
                       </div>
                     </div>
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto print:overflow-visible">
                       <table className="w-full text-xs text-left">
                         <thead className="bg-[#F4F6F5] border-b border-[#DCE3E5] font-mono text-[10px] uppercase text-[#4C6069]">
                           <tr>
@@ -1672,6 +1692,7 @@ export const CobranzaApp: React.FC = () => {
                                 <ArrowUpDown className="w-3 h-3" />
                               </button>
                             </th>
+                            <th className="px-3 py-2.5 whitespace-nowrap">Tel. / Celular</th>
                             <th className="px-3 py-2.5">
                               <button
                                 type="button"
@@ -1710,7 +1731,7 @@ export const CobranzaApp: React.FC = () => {
                         <tbody className="divide-y divide-[#EDF1F2]">
                           {filteredRecords.length === 0 ? (
                             <tr>
-                              <td colSpan={7} className="px-4 py-10 text-center text-[#526370]">
+                              <td colSpan={8} className="px-4 py-10 text-center text-[#526370]">
                                 No hay registros que coincidan con los filtros actuales.
                               </td>
                             </tr>
@@ -1733,11 +1754,21 @@ export const CobranzaApp: React.FC = () => {
                                       <p className="font-semibold text-[#0F1F2E]">{r.student}</p>
                                       <p className="font-mono text-[10px] text-[#64748B]">
                                         {r.id || '—'} · {r.schedule}
-                                        {r.phone ? ` · ${formatPhoneDisplay(r.phone)}` : ''}
-                                        {r.tutorPhone && r.tutorPhone !== r.phone
-                                          ? ` / ${formatPhoneDisplay(r.tutorPhone)}`
-                                          : ''}
                                       </p>
+                                    </td>
+                                    <td className="px-3 py-2.5 font-mono text-[11px] text-[#0F1F2E] print:text-[#0F1F2E] whitespace-normal leading-snug">
+                                      {r.phone ? (
+                                        <div className="font-semibold text-[#0F766E] print:text-[#0F1F2E]">
+                                          {formatPhoneDisplay(r.phone)}
+                                        </div>
+                                      ) : (
+                                        <span className="text-[#94A3B8]">—</span>
+                                      )}
+                                      {r.tutorPhone && r.tutorPhone !== r.phone && (
+                                        <div className="text-[10px] text-[#4C6069] print:text-[#0F1F2E]">
+                                          Alt: {formatPhoneDisplay(r.tutorPhone)}
+                                        </div>
+                                      )}
                                     </td>
                                   <td className="px-3 py-2.5 font-medium text-[#0F1F2E]">{r.group}</td>
                                   <td className="px-3 py-2.5 text-[#4C6069]">{r.semester}</td>

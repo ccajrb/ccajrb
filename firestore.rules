@@ -566,6 +566,101 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidCobranzaCashCut(data, docId) {
+      return data.keys().hasAll([
+          'id', 'title', 'periodType', 'periodKey', 'periodLabel', 'dateFrom', 'dateTo',
+          'campus', 'scopeType', 'cashierFilter', 'sourceFileName', 'includeGlobalInvoice',
+          'totalRows', 'totalFolios', 'cancelledCount', 'globalInvoiceTotal',
+          'totalIngresos', 'totalEgresos', 'totalEsperado', 'totalFisico', 'diffTotal',
+          'efectivoEsperado', 'efectivoFisico', 'openpayTotal',
+          'summaryJson', 'arqueoJson', 'notes', 'chunkCount',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'periodType', 'periodKey', 'periodLabel', 'dateFrom', 'dateTo',
+          'campus', 'scopeType', 'cashierFilter', 'sourceFileName', 'includeGlobalInvoice',
+          'totalRows', 'totalFolios', 'cancelledCount', 'globalInvoiceTotal',
+          'totalIngresos', 'totalEgresos', 'totalEsperado', 'totalFisico', 'diffTotal',
+          'efectivoEsperado', 'efectivoFisico', 'openpayTotal',
+          'summaryJson', 'arqueoJson', 'notes', 'chunkCount',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.periodType in ['diario', 'semanal', 'mensual', 'anual', 'rango'] &&
+        data.periodKey is string && data.periodKey.size() >= 1 && data.periodKey.size() <= 64 &&
+        data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 120 &&
+        data.dateFrom is string && data.dateFrom.size() == 10 && data.dateFrom.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.dateTo is string && data.dateTo.size() == 10 && data.dateTo.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.campus in ['saltillo', 'ramos-arizpe', 'ambos'] &&
+        data.scopeType in ['general', 'cajera'] &&
+        data.cashierFilter is string && data.cashierFilter.size() <= 120 &&
+        data.sourceFileName is string && data.sourceFileName.size() <= 200 &&
+        data.includeGlobalInvoice is bool &&
+        data.totalRows is int && data.totalRows >= 0 && data.totalRows <= 50000 &&
+        data.totalFolios is int && data.totalFolios >= 0 && data.totalFolios <= 50000 &&
+        data.cancelledCount is int && data.cancelledCount >= 0 && data.cancelledCount <= 50000 &&
+        data.globalInvoiceTotal is number && data.globalInvoiceTotal >= 0 && data.globalInvoiceTotal <= 100000000 &&
+        data.totalIngresos is number && data.totalIngresos >= 0 && data.totalIngresos <= 100000000 &&
+        data.totalEgresos is number && data.totalEgresos >= 0 && data.totalEgresos <= 100000000 &&
+        data.totalEsperado is number && data.totalEsperado >= -100000000 && data.totalEsperado <= 100000000 &&
+        data.totalFisico is number && data.totalFisico >= 0 && data.totalFisico <= 100000000 &&
+        data.diffTotal is number && data.diffTotal >= -100000000 && data.diffTotal <= 100000000 &&
+        data.efectivoEsperado is number && data.efectivoEsperado >= -100000000 && data.efectivoEsperado <= 100000000 &&
+        data.efectivoFisico is number && data.efectivoFisico >= 0 && data.efectivoFisico <= 100000000 &&
+        data.openpayTotal is number && data.openpayTotal >= 0 && data.openpayTotal <= 100000000 &&
+        data.summaryJson is string && data.summaryJson.size() >= 2 && data.summaryJson.size() <= 400000 &&
+        data.arqueoJson is string && data.arqueoJson.size() >= 2 && data.arqueoJson.size() <= 120000 &&
+        data.notes is string && data.notes.size() <= 1200 &&
+        data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 30 &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCobranzaCashCutChunk(data, chunkId) {
+      return data.keys().hasAll(['id', 'partIndex', 'rowCount', 'rowsJson', 'createdByUid', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'partIndex', 'rowCount', 'rowsJson', 'createdByUid', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.id == chunkId &&
+        data.partIndex is int && data.partIndex >= 0 && data.partIndex < 30 &&
+        data.rowCount is int && data.rowCount >= 0 && data.rowCount <= 10000 &&
+        data.rowsJson is string && data.rowsJson.size() >= 2 && data.rowsJson.size() <= 750000 &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCobranzaExpense(data, docId) {
+      return data.keys().hasAll([
+          'id', 'expenseDate', 'concept', 'category', 'paymentMethod', 'amount',
+          'cashierName', 'recipient', 'folioRef', 'campus', 'notes',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'expenseDate', 'concept', 'category', 'paymentMethod', 'amount',
+          'cashierName', 'recipient', 'folioRef', 'campus', 'notes',
+          'createdByUid', 'createdByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.expenseDate is string && data.expenseDate.size() == 10 && data.expenseDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.concept is string && data.concept.size() >= 1 && data.concept.size() <= 180 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.paymentMethod is string && data.paymentMethod.size() >= 1 && data.paymentMethod.size() <= 60 &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        data.cashierName is string && data.cashierName.size() <= 120 &&
+        data.recipient is string && data.recipient.size() <= 160 &&
+        data.folioRef is string && data.folioRef.size() <= 80 &&
+        data.campus in ['saltillo', 'ramos-arizpe', 'ambos'] &&
+        data.notes is string && data.notes.size() <= 600 &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. Collection Rules
 
     // Admin grants
@@ -996,6 +1091,70 @@ service cloud.firestore {
           incoming().updatedAt == request.time;
         allow delete: if isValidId(dirId) && isValidId(chunkId) && isAdmin();
       }
+    }
+
+    // Cobranza: Cash register cuts (cortes de caja) & reconciliation counts — STRICTLY Admin-only
+    match /cobranzaCashCuts/{cutId} {
+      allow get: if isValidId(cutId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(cutId) &&
+        isAdmin() &&
+        isValidCobranzaCashCut(incoming(), cutId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(cutId) &&
+        isAdmin() &&
+        isValidCobranzaCashCut(incoming(), cutId) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'notes', 'totalEgresos', 'totalEsperado', 'totalFisico',
+          'diffTotal', 'efectivoEsperado', 'efectivoFisico', 'arqueoJson',
+          'summaryJson', 'updatedAt'
+        ]);
+      allow delete: if isValidId(cutId) && isAdmin();
+
+      match /chunks/{chunkId} {
+        allow get: if isValidId(cutId) && isValidId(chunkId) && isAdmin() &&
+          exists(/databases/$(database)/documents/cobranzaCashCuts/$(cutId));
+        allow list: if isAdmin() &&
+          exists(/databases/$(database)/documents/cobranzaCashCuts/$(cutId));
+        allow create: if isValidId(cutId) && isValidId(chunkId) &&
+          isAdmin() &&
+          existsAfter(/databases/$(database)/documents/cobranzaCashCuts/$(cutId)) &&
+          isValidCobranzaCashCutChunk(incoming(), chunkId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(cutId) && isValidId(chunkId) && isAdmin();
+      }
+    }
+
+    // Cobranza: Cash outflows / expenses (egresos y salidas) — STRICTLY Admin-only
+    match /cobranzaExpenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(expenseId) &&
+        isAdmin() &&
+        isValidCobranzaExpense(incoming(), expenseId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(expenseId) &&
+        isAdmin() &&
+        isValidCobranzaExpense(incoming(), expenseId) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'expenseDate', 'concept', 'category', 'paymentMethod', 'amount',
+          'cashierName', 'recipient', 'folioRef', 'campus', 'notes', 'updatedAt'
+        ]);
+      allow delete: if isValidId(expenseId) && isAdmin();
     }
   }
 }

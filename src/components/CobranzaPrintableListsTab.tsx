@@ -733,11 +733,11 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                               )}
                             </td>
                             {showPhone && (
-                              <td className="px-2 py-2 border-r border-[#DCE3E5] font-mono text-[11px] text-[#0F1F2E] whitespace-nowrap">
+                              <td className="px-2 py-2 border-r border-[#DCE3E5] font-mono text-[11px] text-[#0F1F2E] whitespace-normal break-words print:font-bold">
                                 {studentPhoneFmt ? (
                                   <a
-                                    href={`tel:${r.phone}`}
-                                    className="hover:text-[#0F766E] hover:underline print:no-underline"
+                                    href={`tel:${r.phone.replace(/\D/g, '').slice(0, 10)}`}
+                                    className="hover:text-[#0F766E] hover:underline print:no-underline print:text-[#0F1F2E]"
                                   >
                                     {studentPhoneFmt}
                                   </a>
@@ -755,10 +755,10 @@ export const CobranzaPrintableListsTab: React.FC<CobranzaPrintableListsTabProps>
                                     <div className="h-4 border-b border-dotted border-[#94A3B8]" />
                                   )}
                                 </td>
-                                <td className="px-2 py-2 border-r border-[#DCE3E5] font-mono text-[11px] text-[#0F1F2E] whitespace-nowrap">
+                                <td className="px-2 py-2 border-r border-[#DCE3E5] font-mono text-[11px] text-[#0F1F2E] whitespace-normal break-words print:font-bold">
                                   {tutorPhoneFmt ? (
                                     <a
-                                      href={`tel:${r.tutorPhone}`}
+                                      href={`tel:${(r.tutorPhone || '').replace(/\D/g, '').slice(0, 10)}`}
                                       className="font-semibold text-[#0F766E] hover:underline print:text-[#0F1F2E] print:no-underline"
                                     >
                                       {tutorPhoneFmt}
