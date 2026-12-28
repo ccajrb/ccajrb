@@ -27,6 +27,11 @@ import {
   OperationType,
 } from '../firebase';
 import {
+  evaluateClassLocally,
+  evaluatePlanningLocally,
+  extractProgramTopicsLocally,
+} from './academicLocalEvaluator';
+import {
   isBootstrapAdminEmail,
   sanitizeUsername,
 } from './campanasFirebaseService';
@@ -1139,9 +1144,16 @@ async function authedAiPost<T>(endpoint: string, body: Record<string, unknown>):
     },
     body: JSON.stringify(body),
   });
-  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new Error('__AI_ENDPOINT_UNAVAILABLE__');
+  }
+  const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok) {
-    throw new Error(data.error || 'El servidor no pudo completar el análisis automático.');
+    throw new Error(data?.error || 'El servidor no pudo completar el análisis automático.');
+  }
+  if (!data || typeof data !== 'object') {
+    throw new Error('__AI_ENDPOINT_UNAVAILABLE__');
   }
   return data;
 }
@@ -1150,8 +1162,13 @@ export async function extractProgramTopicsApi(input: {
   programText: string;
   subject: string;
 }): Promise<string[]> {
-  const res = await authedAiPost<{ topics?: string[] }>('/api/academic/extract-topics', input);
-  return normalizeStringList(res.topics, 60, 180);
+  try {
+    const res = await authedAiPost<{ topics?: string[] }>('/api/academic/extract-topics', input);
+    const list = normalizeStringList(res.topics, 60, 180);
+    return list.length > 0 ? list : extractProgramTopicsLocally(input.programText);
+  } catch {
+    return extractProgramTopicsLocally(input.programText);
+  }
 }
 
 export interface ComplianceDetails {
@@ -1231,7 +1248,15 @@ export async function analyzePlanningApi(input: {
   scheduleDays?: string[];
   topicsSummary: string[];
 }): Promise<PlanningAiResult> {
-  return authedAiPost<PlanningAiResult>('/api/academic/analyze-planning', input);
+  try {
+    const res = await authedAiPost<PlanningAiResult>('/api/academic/analyze-planning', input);
+    if (typeof res.score !== 'number' || !Number.isFinite(res.score)) {
+      return evaluatePlanningLocally(input);
+    }
+    return res;
+  } catch {
+    return evaluatePlanningLocally(input);
+  }
 }
 
 export async function analyzeClassApi(input: {
@@ -1242,5 +1267,13 @@ export async function analyzeClassApi(input: {
   classDate: string;
   title: string;
 }): Promise<ClassAiResult> {
-  return authedAiPost<ClassAiResult>('/api/academic/analyze-class', input);
+  try {
+    const res = await authedAiPost<ClassAiResult>('/api/academic/analyze-class', input);
+    if (typeof res.score !== 'number' || !Number.isFinite(res.score)) {
+      return evaluateClassLocally(input);
+    }
+    return res;
+  } catch {
+    return evaluateClassLocally(input);
+  }
 }
