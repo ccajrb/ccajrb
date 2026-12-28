@@ -2065,6 +2065,22 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                       </button>
                     );
                   })}
+                  <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                    <a
+                      href="/admin/?modulo=academico"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#0B243E] transition-colors whitespace-nowrap shadow-xs"
+                    >
+                      <GraduationCap className="w-3.5 h-3.5" />
+                      <span>Control Académico (Planeación)</span>
+                    </a>
+                    <a
+                      href="/admin/?modulo=contratos_rh"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0B243E] hover:bg-[#13365a] text-white transition-colors whitespace-nowrap shadow-xs"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-amber-400" />
+                      <span>Contratos RH / Servicios</span>
+                    </a>
+                  </div>
                 </div>
 
                 {adminSection === 'aspirantes' && (

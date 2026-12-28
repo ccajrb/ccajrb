@@ -1,0 +1,3860 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  onAuthStateChanged,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  AlertCircle,
+  BookOpen,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Clock,
+  Download,
+  ExternalLink,
+  Eye,
+  FileSpreadsheet,
+  FileText,
+  GraduationCap,
+  KeyRound,
+  LayoutGrid,
+  Link2,
+  Loader2,
+  LogOut,
+  Mail,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Trash2,
+  Upload,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import type { CampusId } from '../campusConfig';
+import { auth, googleProvider, mapFirebaseAuthError } from '../firebase';
+import { extractTextFromAcademicFile } from '../utils/academicDocExtractor';
+import {
+  exportAcademicComplianceExcel,
+  exportAcademicCompliancePdf,
+  type AssignmentComplianceRow,
+} from '../utils/academicExport';
+import {
+  MOODLE_BASE_URL,
+  PERIOD_LABELS,
+  WEEKDAY_OPTIONS,
+  analyzeClassApi,
+  analyzePlanningApi,
+  buildComplianceWarning,
+  computeVerdictFromScore,
+  createAcademicClass,
+  createAcademicPlanning,
+  deleteAcademicAssignment,
+  deleteAcademicClass,
+  deleteAcademicPlanning,
+  deleteAcademicProgram,
+  extractProgramTopicsApi,
+  getEffectiveScore,
+  getEffectiveVerdict,
+  getVerdictMeta,
+  isSafeHttpUrl,
+  listAcademicAssignments,
+  listAcademicClasses,
+  listAcademicPlannings,
+  listAcademicPrograms,
+  listTeacherUsers,
+  provisionTeacherAccount,
+  resolveAcademicAuth,
+  reviewAcademicClass,
+  reviewAcademicPlanning,
+  saveAcademicAssignment,
+  saveAcademicProgram,
+  toggleTeacherActive,
+  updateAcademicClassAnalysis,
+  updateAcademicClassSubmission,
+  updateAcademicPlanningAnalysis,
+  updateAcademicPlanningSubmission,
+  type AcademicAssignment,
+  type AcademicAuthContext,
+  type AcademicCampusScope,
+  type AcademicClass,
+  type AcademicClassSourceType,
+  type AcademicPeriodType,
+  type AcademicPlanning,
+  type AcademicProgram,
+  type AcademicReviewStatus,
+  type AcademicSourceType,
+  type AcademicVerdict,
+  type TeacherAccountSummary,
+} from '../utils/academicService';
+
+interface ControlAcademicoAppProps {
+  defaultCampusId: CampusId;
+}
+
+type AdminTabId = 'dashboard' | 'programs' | 'teachers' | 'upload_planning' | 'upload_class' | 'reviews' | 'student';
+type TeacherTabId = 'courses' | 'planning' | 'classes';
+
+function campusName(campus: string): string {
+  if (campus === 'ramos-arizpe') return 'Ramos Arizpe';
+  if (campus === 'ambos') return 'Ambos planteles';
+  return 'Saltillo';
+}
+
+function todayYmd(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function formatDateEs(ymd: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd || '-';
+  const [y, m, d] = ymd.split('-');
+  const months = [
+    'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+    'jul', 'ago', 'sep', 'oct', 'nov', 'dic',
+  ];
+  return `${Number(d)} ${months[Number(m) - 1] || m} ${y}`;
+}
+
+function monthHeaderFromYmd(ymd: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return 'Sin fecha';
+  const [y, m] = ymd.split('-');
+  const months = [
+    'ENERO', 'FEBRERO', 'MARZO', 'ABRIL', 'MAYO', 'JUNIO',
+    'JULIO', 'AGOSTO', 'SEPTIEMBRE', 'OCTUBRE', 'NOVIEMBRE', 'DICIEMBRE',
+  ];
+  return `${months[Number(m) - 1] || m} ${y}`;
+}
+
+export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaultCampusId }) => {
+  // Auth state
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [authCtx, setAuthCtx] = useState<AcademicAuthContext | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
+  const [loginArea, setLoginArea] = useState<'docente' | 'admin'>('docente');
+
+  // Navigation
+  const [adminViewMode, setAdminViewMode] = useState<'admin' | 'teacher'>('admin');
+  const [adminTab, setAdminTab] = useState<AdminTabId>('dashboard');
+  const [teacherTab, setTeacherTab] = useState<TeacherTabId>('courses');
+
+  // Shared Data
+  const [programs, setPrograms] = useState<AcademicProgram[]>([]);
+  const [teachers, setTeachers] = useState<TeacherAccountSummary[]>([]);
+  const [assignments, setAssignments] = useState<AcademicAssignment[]>([]);
+  const [plannings, setPlannings] = useState<AcademicPlanning[]>([]);
+  const [classes, setClasses] = useState<AcademicClass[]>([]);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [feedbackBanner, setFeedbackBanner] = useState<{
+    type: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
+
+  // Dashboard Filters
+  const [filterCampus, setFilterCampus] = useState<string>('todos');
+  const [filterTeacher, setFilterTeacher] = useState<string>('todos');
+  const [filterGroup, setFilterGroup] = useState<string>('todos');
+  const [filterSubject, setFilterSubject] = useState<string>('todos');
+  const [filterVerdict, setFilterVerdict] = useState<string>('todos');
+  const [searchQuery, setSearchQuery] = useState('');
+
+  // Reviews tab state
+  const [reviewFilter, setReviewFilter] = useState<'todas' | 'planeaciones' | 'clases' | 'pendientes' | 'no_cumple'>('todas');
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null);
+  const [expandedReviewId, setExpandedReviewId] = useState<string | null>(null);
+  const [adminDrafts, setAdminDrafts] = useState<
+    Record<string, { status: AcademicReviewStatus; scoreText: string; comment: string }>
+  >({});
+
+  // Student preview state
+  const [studentOption, setStudentOption] = useState<'portal' | 'moodle'>('portal');
+  const [selectedStudentCourseId, setSelectedStudentCourseId] = useState<string>('');
+  const [readingClass, setReadingClass] = useState<AcademicClass | null>(null);
+
+  // Program form state (Admin)
+  const [progEditingId, setProgEditingId] = useState<string | null>(null);
+  const [progTitle, setProgTitle] = useState('');
+  const [progSubject, setProgSubject] = useState('');
+  const [progSemester, setProgSemester] = useState('1º Semestre');
+  const [progCycle, setProgCycle] = useState('2026-2027');
+  const [progCampus, setProgCampus] = useState<AcademicCampusScope>('ambos');
+  const [progSourceName, setProgSourceName] = useState('');
+  const [progFileType, setProgFileType] = useState<AcademicSourceType>('manual');
+  const [progText, setProgText] = useState('');
+  const [progTopics, setProgTopics] = useState<string[]>([]);
+  const [progBusy, setProgBusy] = useState(false);
+  const [extractingProgFile, setExtractingProgFile] = useState(false);
+  const [extractingTopics, setExtractingTopics] = useState(false);
+  const [batchAutoTopics, setBatchAutoTopics] = useState(true);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    fileName: string;
+    results: Array<{ fileName: string; ok: boolean; detail: string }>;
+  } | null>(null);
+  const progFileRef = useRef<HTMLInputElement>(null);
+  const batchProgFileRef = useRef<HTMLInputElement>(null);
+
+  // Teacher & Assignment form state (Admin)
+  const [tFullName, setTFullName] = useState('');
+  const [tUsername, setTUsername] = useState('');
+  const [tEmail, setTEmail] = useState('');
+  const [tPassword, setTPassword] = useState('');
+  const [tPhone, setTPhone] = useState('');
+  const [tCampus, setTCampus] = useState<AcademicCampusScope>(defaultCampusId);
+  const [tBusy, setTBusy] = useState(false);
+
+  const [asgEditingId, setAsgEditingId] = useState<string | null>(null);
+  const [asgTeacherUid, setAsgTeacherUid] = useState('');
+  const [asgProgramId, setAsgProgramId] = useState('');
+  const [asgGroup, setAsgGroup] = useState('');
+  const [asgSemester, setAsgSemester] = useState('1º Semestre');
+  const [asgCampus, setAsgCampus] = useState<CampusId>(defaultCampusId);
+  const [asgDays, setAsgDays] = useState<string[]>(['Lun', 'Mié', 'Vie']);
+  const [asgWeeklyCount, setAsgWeeklyCount] = useState(3);
+  const [asgMoodleName, setAsgMoodleName] = useState('');
+  const [asgMoodleUrl, setAsgMoodleUrl] = useState('');
+  const [asgBusy, setAsgBusy] = useState(false);
+
+  // Docente upload Planning state
+  const [plEditingId, setPlEditingId] = useState<string | null>(null);
+  const [plAssignmentId, setPlAssignmentId] = useState('');
+  const [plPeriodType, setPlPeriodType] = useState<AcademicPeriodType>('semanal');
+  const [plPeriodLabel, setPlPeriodLabel] = useState('');
+  const [plDateFrom, setPlDateFrom] = useState(todayYmd());
+  const [plDateTo, setPlDateTo] = useState(todayYmd());
+  const [plDueDate, setPlDueDate] = useState('');
+  const [plSourceName, setPlSourceName] = useState('');
+  const [plFileType, setPlFileType] = useState<AcademicSourceType>('manual');
+  const [plText, setPlText] = useState('');
+  const [plExtracting, setPlExtracting] = useState(false);
+  const [plBusy, setPlBusy] = useState(false);
+  const [lastPlanningFeedback, setLastPlanningFeedback] = useState<{
+    score: number;
+    summary: string;
+    warning: string | null;
+    missingTopics: string[];
+    timeNotes: string;
+  } | null>(null);
+  const plFileRef = useRef<HTMLInputElement>(null);
+
+  // Docente upload Daily Class state
+  const [clEditingId, setClEditingId] = useState<string | null>(null);
+  const [clAssignmentId, setClAssignmentId] = useState('');
+  const [clPlanningId, setClPlanningId] = useState('');
+  const [clDate, setClDate] = useState(todayYmd());
+  const [clWeekLabel, setClWeekLabel] = useState('');
+  const [clTitle, setClTitle] = useState('');
+  const [clSourceName, setClSourceName] = useState('');
+  const [clFileType, setClFileType] = useState<AcademicClassSourceType>('manual');
+  const [clText, setClText] = useState('');
+  const [clExternalUrl, setClExternalUrl] = useState('');
+  const [clPublishStudent, setClPublishStudent] = useState(true);
+  const [clExtracting, setClExtracting] = useState(false);
+  const [clBusy, setClBusy] = useState(false);
+  const [lastClassFeedback, setLastClassFeedback] = useState<{
+    score: number;
+    summary: string;
+    warning: string | null;
+    missingTopics: string[];
+  } | null>(null);
+  const clFileRef = useRef<HTMLInputElement>(null);
+
+  // Confirm delete modal (never window.confirm)
+  const [confirmDelete, setConfirmDelete] = useState<{
+    kind: 'program' | 'assignment' | 'planning' | 'class';
+    id: string;
+    label: string;
+  } | null>(null);
+
+  // Text reader modal for program preview
+  const [readingProgram, setReadingProgram] = useState<AcademicProgram | null>(null);
+
+  const showToast = useCallback((type: 'success' | 'error' | 'info', text: string) => {
+    setFeedbackBanner({ type, text });
+  }, []);
+
+  // Auth listener
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      setAuthError('');
+      if (!user) {
+        setAuthCtx(null);
+        setAuthLoading(false);
+        return;
+      }
+      setAuthLoading(true);
+      try {
+        const ctx = await resolveAcademicAuth(user);
+        setAuthCtx(ctx);
+      } catch {
+        setAuthCtx(null);
+      } finally {
+        setAuthLoading(false);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const loadAllData = useCallback(async (ctx: AcademicAuthContext) => {
+    if (!ctx.isAdmin && !ctx.isDocente) return;
+    setDataLoading(true);
+    try {
+      const [progs, asgs, plans, clss, tList] = await Promise.all([
+        listAcademicPrograms(),
+        listAcademicAssignments(ctx.isAdmin, ctx.uid),
+        listAcademicPlannings(ctx.isAdmin, ctx.uid),
+        listAcademicClasses(ctx.isAdmin, ctx.uid),
+        ctx.isAdmin ? listTeacherUsers() : Promise.resolve([]),
+      ]);
+      setPrograms(progs);
+      setAssignments(asgs);
+      setPlannings(plans);
+      setClasses(clss);
+      setTeachers(tList);
+      if (asgs.length > 0) {
+        setPlAssignmentId((prev) => prev || asgs[0].id);
+        setClAssignmentId((prev) => prev || asgs[0].id);
+        setSelectedStudentCourseId((prev) => prev || asgs[0].id);
+      }
+    } catch (err) {
+      showToast(
+        'error',
+        err instanceof Error ? 'No se pudieron cargar los registros académicos. Verifica tus permisos.' : 'Error al cargar datos.'
+      );
+      console.error(err);
+    } finally {
+      setDataLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (authCtx && (authCtx.isAdmin || authCtx.isDocente)) {
+      void loadAllData(authCtx);
+    }
+  }, [authCtx, loadAllData]);
+
+  // Auto-match planning when docente selects class assignment or date
+  useEffect(() => {
+    if (!clAssignmentId || !clDate) return;
+    const match = plannings.find(
+      (p) =>
+        p.assignmentId === clAssignmentId &&
+        p.dateFrom <= clDate &&
+        p.dateTo >= clDate
+    );
+    if (match) {
+      setClPlanningId(match.id);
+    } else {
+      const latestForAsg = plannings.find((p) => p.assignmentId === clAssignmentId);
+      setClPlanningId(latestForAsg?.id || '');
+    }
+  }, [clAssignmentId, clDate, plannings]);
+
+  // Prefill Moodle URL if assignment has one
+  useEffect(() => {
+    const asg = assignments.find((a) => a.id === clAssignmentId);
+    if (asg?.moodleCourseUrl && !clExternalUrl) {
+      setClExternalUrl(asg.moodleCourseUrl);
+    }
+  }, [clAssignmentId, assignments, clExternalUrl]);
+
+  // Maps
+  const programMap = useMemo(() => {
+    const map = new Map<string, AcademicProgram>();
+    programs.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [programs]);
+
+  const assignmentMap = useMemo(() => {
+    const map = new Map<string, AcademicAssignment>();
+    assignments.forEach((a) => map.set(a.id, a));
+    return map;
+  }, [assignments]);
+
+  // Build compliance matrix rows
+  const complianceRows = useMemo<AssignmentComplianceRow[]>(() => {
+    return assignments.map((asg) => {
+      const asgPlans = plannings.filter((p) => p.assignmentId === asg.id);
+      const asgClasses = classes.filter((c) => c.assignmentId === asg.id);
+
+      const planScores = asgPlans
+        .map((p) => getEffectiveScore(p))
+        .filter((s) => s >= 0);
+      const classScores = asgClasses
+        .map((c) => getEffectiveScore(c))
+        .filter((s) => s >= 0);
+
+      const planningAvgScore =
+        planScores.length > 0
+          ? Math.round(planScores.reduce((a, b) => a + b, 0) / planScores.length)
+          : -1;
+      const classAvgScore =
+        classScores.length > 0
+          ? Math.round(classScores.reduce((a, b) => a + b, 0) / classScores.length)
+          : -1;
+
+      const totalSubs = asgPlans.length + asgClasses.length;
+      const onTimeSubs =
+        asgPlans.filter((p) => p.submittedOnTime).length +
+        asgClasses.filter((c) => c.submittedOnTime).length;
+      const onTimePct = totalSubs > 0 ? Math.round((onTimeSubs / totalSubs) * 100) : -1;
+
+      const allScores = [...planScores, ...classScores];
+      const overallScore =
+        allScores.length > 0
+          ? Math.round(allScores.reduce((a, b) => a + b, 0) / allScores.length)
+          : -1;
+
+      return {
+        assignment: asg,
+        programTitle: programMap.get(asg.programId)?.title || 'Sin programa',
+        planningCount: asgPlans.length,
+        planningAvgScore,
+        classCount: asgClasses.length,
+        classAvgScore,
+        onTimePct,
+        overallScore,
+        overallVerdict: computeVerdictFromScore(overallScore),
+      };
+    });
+  }, [assignments, plannings, classes, programMap]);
+
+  const filterOptions = useMemo(() => {
+    const teacherNames = Array.from(new Set(assignments.map((a) => a.teacherName))).sort();
+    const groups = Array.from(new Set(assignments.map((a) => a.groupName))).sort();
+    const subjects = Array.from(new Set(assignments.map((a) => a.subject))).sort();
+    return { teacherNames, groups, subjects };
+  }, [assignments]);
+
+  const filteredComplianceRows = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return complianceRows.filter((r) => {
+      if (filterCampus !== 'todos' && r.assignment.campus !== filterCampus) return false;
+      if (filterTeacher !== 'todos' && r.assignment.teacherName !== filterTeacher) return false;
+      if (filterGroup !== 'todos' && r.assignment.groupName !== filterGroup) return false;
+      if (filterSubject !== 'todos' && r.assignment.subject !== filterSubject) return false;
+      if (filterVerdict !== 'todos' && r.overallVerdict !== filterVerdict) return false;
+      if (q) {
+        const hay = `${r.assignment.teacherName} ${r.assignment.groupName} ${r.assignment.subject} ${r.assignment.moodleCourseName} ${r.programTitle}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [complianceRows, filterCampus, filterTeacher, filterGroup, filterSubject, filterVerdict, searchQuery]);
+
+  const kpis = useMemo(() => {
+    const validPlanScores = filteredComplianceRows
+      .map((r) => r.planningAvgScore)
+      .filter((s) => s >= 0);
+    const validClassScores = filteredComplianceRows
+      .map((r) => r.classAvgScore)
+      .filter((s) => s >= 0);
+    const validOnTime = filteredComplianceRows
+      .map((r) => r.onTimePct)
+      .filter((s) => s >= 0);
+
+    return {
+      avgPlanning:
+        validPlanScores.length > 0
+          ? Math.round(validPlanScores.reduce((a, b) => a + b, 0) / validPlanScores.length)
+          : -1,
+      avgClass:
+        validClassScores.length > 0
+          ? Math.round(validClassScores.reduce((a, b) => a + b, 0) / validClassScores.length)
+          : -1,
+      greenCount: filteredComplianceRows.filter((r) => r.overallVerdict === 'cumple').length,
+      yellowCount: filteredComplianceRows.filter((r) => r.overallVerdict === 'parcial').length,
+      redCount: filteredComplianceRows.filter((r) => r.overallVerdict === 'no_cumple').length,
+      onTimePct:
+        validOnTime.length > 0
+          ? Math.round(validOnTime.reduce((a, b) => a + b, 0) / validOnTime.length)
+          : -1,
+    };
+  }, [filteredComplianceRows]);
+
+  const currentFilterLabel = useMemo(() => {
+    const parts: string[] = [];
+    if (filterCampus !== 'todos') parts.push(campusName(filterCampus));
+    if (filterGroup !== 'todos') parts.push(`Grupo ${filterGroup}`);
+    if (filterSubject !== 'todos') parts.push(filterSubject);
+    if (filterTeacher !== 'todos') parts.push(filterTeacher);
+    if (filterVerdict !== 'todos') parts.push(getVerdictMeta(filterVerdict as AcademicVerdict).shortLabel);
+    return parts.length > 0 ? parts.join(' · ') : 'Todos los grupos y docentes';
+  }, [filterCampus, filterGroup, filterSubject, filterTeacher, filterVerdict]);
+
+  // Unified review list
+  type ReviewItem =
+    | { kind: 'planning'; id: string; date: string; data: AcademicPlanning }
+    | { kind: 'class'; id: string; date: string; data: AcademicClass };
+
+  const reviewItems = useMemo<ReviewItem[]>(() => {
+    const list: ReviewItem[] = [
+      ...plannings.map((p) => ({
+        kind: 'planning' as const,
+        id: `p_${p.id}`,
+        date: p.createdAt,
+        data: p,
+      })),
+      ...classes.map((c) => ({
+        kind: 'class' as const,
+        id: `c_${c.id}`,
+        date: c.classDate + 'T12:00:00',
+        data: c,
+      })),
+    ].sort((a, b) => b.date.localeCompare(a.date));
+
+    return list.filter((item) => {
+      if (reviewFilter === 'planeaciones' && item.kind !== 'planning') return false;
+      if (reviewFilter === 'clases' && item.kind !== 'class') return false;
+      const verdict = getEffectiveVerdict(item.data);
+      if (reviewFilter === 'pendientes' && verdict !== 'pendiente') return false;
+      if (reviewFilter === 'no_cumple' && verdict !== 'no_cumple') return false;
+      return true;
+    });
+  }, [plannings, classes, reviewFilter]);
+
+  // =========================================================================
+  // Auth Handlers
+  // =========================================================================
+
+  const handleEmailSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthNotice('');
+    setAuthBusy(true);
+    try {
+      await signInWithEmailAndPassword(auth, loginEmail.trim(), loginPassword);
+      setLoginPassword('');
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err).message);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    setAuthError('');
+    setAuthNotice('');
+    setAuthBusy(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err).message);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handlePasswordReset = async () => {
+    if (!loginEmail.trim()) {
+      setAuthError('Escribe tu correo arriba para enviarte el enlace de recuperación.');
+      return;
+    }
+    setAuthError('');
+    setAuthBusy(true);
+    try {
+      await sendPasswordResetEmail(auth, loginEmail.trim());
+      setAuthNotice('Enviamos un enlace de recuperación a tu correo electrónico.');
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err).message);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!firebaseUser) return;
+    setAuthBusy(true);
+    try {
+      await sendEmailVerification(firebaseUser);
+      setAuthNotice('Correo de verificación reenviado. Revisa tu bandeja o spam.');
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err).message);
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRefreshVerification = async () => {
+    if (!firebaseUser) return;
+    setAuthBusy(true);
+    try {
+      await firebaseUser.reload();
+      if (auth.currentUser) {
+        const ctx = await resolveAcademicAuth(auth.currentUser);
+        setAuthCtx(ctx);
+        if (!auth.currentUser.emailVerified) {
+          setAuthError('Tu correo aún no aparece verificado. Abre el enlace recibido e intenta de nuevo.');
+        }
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    setAuthCtx(null);
+    setPrograms([]);
+    setAssignments([]);
+    setPlannings([]);
+    setClasses([]);
+    setTeachers([]);
+  };
+
+  // =========================================================================
+  // Program Handlers (Admin)
+  // =========================================================================
+
+  const resetProgramForm = () => {
+    setProgEditingId(null);
+    setProgTitle('');
+    setProgSubject('');
+    setProgSemester('1º Semestre');
+    setProgCycle('2026-2027');
+    setProgCampus('ambos');
+    setProgSourceName('');
+    setProgFileType('manual');
+    setProgText('');
+    setProgTopics([]);
+  };
+
+  const handleProgramFileUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setExtractingProgFile(true);
+    try {
+      const extracted = await extractTextFromAcademicFile(file);
+      setProgSourceName(extracted.fileName);
+      setProgFileType(extracted.fileType);
+      setProgText(extracted.text);
+      if (!progTitle.trim()) {
+        setProgTitle(extracted.fileName.replace(/\.(docx|pdf|txt|md)$/i, '').replace(/[_-]+/g, ' '));
+      }
+      showToast('success', `Texto extraído de "${extracted.fileName}" (${extracted.text.length.toLocaleString('es-MX')} caracteres).`);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo leer el archivo.');
+    } finally {
+      setExtractingProgFile(false);
+      if (progFileRef.current) progFileRef.current.value = '';
+    }
+  };
+
+  const handleBatchProgramsUpload = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0 || !authCtx) return;
+    const files = Array.from(fileList);
+    setBatchBusy(true);
+    const results: Array<{ fileName: string; ok: boolean; detail: string }> = [];
+    setBatchProgress({ current: 0, total: files.length, fileName: '', results: [] });
+
+    let okCount = 0;
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      setBatchProgress({
+        current: i + 1,
+        total: files.length,
+        fileName: file.name,
+        results: [...results],
+      });
+
+      try {
+        const extracted = await extractTextFromAcademicFile(file);
+        const cleanBase = extracted.fileName
+          .replace(/\.(docx|pdf|txt|md)$/i, '')
+          .replace(/[_]+/g, ' ')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        const title = cleanBase.slice(0, 180) || extracted.fileName;
+        const subject = cleanBase.split(/\s+-\s+/)[0]?.trim().slice(0, 120) || title.slice(0, 120);
+
+        let topicsSummary: string[] = [];
+        if (batchAutoTopics && extracted.text.length >= 20) {
+          try {
+            topicsSummary = await extractProgramTopicsApi({
+              programText: extracted.text,
+              subject,
+            });
+          } catch {
+            topicsSummary = [];
+          }
+        }
+
+        await saveAcademicProgram({
+          title,
+          subject,
+          semester: progSemester.trim() || '1º Semestre',
+          cycle: progCycle.trim() || '2026-2027',
+          campus: progCampus,
+          sourceFileName: extracted.fileName,
+          fileType: extracted.fileType,
+          extractedText: extracted.text,
+          topicsSummary,
+          updatedByUid: authCtx.uid,
+          updatedByName: authCtx.fullName,
+        });
+
+        okCount++;
+        results.push({
+          fileName: file.name,
+          ok: true,
+          detail:
+            topicsSummary.length > 0
+              ? `Guardado (${topicsSummary.length} temas)`
+              : 'Guardado',
+        });
+      } catch (err) {
+        results.push({
+          fileName: file.name,
+          ok: false,
+          detail: err instanceof Error ? err.message : 'Error al procesar',
+        });
+      }
+
+      setBatchProgress({
+        current: i + 1,
+        total: files.length,
+        fileName: file.name,
+        results: [...results],
+      });
+    }
+
+    setBatchBusy(false);
+    if (batchProgFileRef.current) batchProgFileRef.current.value = '';
+    await loadAllData(authCtx);
+    showToast(
+      okCount === files.length ? 'success' : okCount > 0 ? 'info' : 'error',
+      `Subida múltiple finalizada: ${okCount} de ${files.length} programa(s) guardados.`
+    );
+  };
+
+  const handleExtractTopics = async () => {
+    if (progText.trim().length < 20) {
+      showToast('error', 'Primero sube un Word/PDF o pega el texto del programa de estudios.');
+      return;
+    }
+    setExtractingTopics(true);
+    try {
+      const topics = await extractProgramTopicsApi({
+        programText: progText,
+        subject: progSubject || progTitle,
+      });
+      setProgTopics(topics);
+      showToast('success', `Se detectaron ${topics.length} temas/progresiones principales.`);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudieron extraer los temas.');
+    } finally {
+      setExtractingTopics(false);
+    }
+  };
+
+  const handleSaveProgram = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authCtx) return;
+    if (progTitle.trim().length < 2 || progSubject.trim().length < 2 || progText.trim().length < 10) {
+      showToast('error', 'Completa título, materia y el texto del programa de estudios.');
+      return;
+    }
+    setProgBusy(true);
+    try {
+      await saveAcademicProgram({
+        id: progEditingId || undefined,
+        title: progTitle.trim(),
+        subject: progSubject.trim(),
+        semester: progSemester.trim(),
+        cycle: progCycle.trim(),
+        campus: progCampus,
+        sourceFileName: progSourceName || 'Captura manual',
+        fileType: progFileType,
+        extractedText: progText.trim(),
+        topicsSummary: progTopics,
+        updatedByUid: authCtx.uid,
+        updatedByName: authCtx.fullName,
+      });
+      showToast('success', progEditingId ? 'Programa actualizado.' : 'Programa oficial guardado.');
+      resetProgramForm();
+      await loadAllData(authCtx);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo guardar el programa.');
+    } finally {
+      setProgBusy(false);
+    }
+  };
+
+  // =========================================================================
+  // Teacher & Assignment Handlers (Admin)
+  // =========================================================================
+
+  const handleCreateTeacher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authCtx) return;
+    if (tFullName.trim().length < 2 || !tEmail.includes('@') || tPassword.length < 6) {
+      showToast('error', 'Ingresa nombre completo, correo válido y contraseña de al menos 6 caracteres.');
+      return;
+    }
+    setTBusy(true);
+    try {
+      const created = await provisionTeacherAccount({
+        fullName: tFullName.trim(),
+        username: tUsername.trim(),
+        email: tEmail.trim(),
+        password: tPassword,
+        campus: tCampus,
+        phone: tPhone.trim(),
+      });
+      setTFullName('');
+      setTUsername('');
+      setTEmail('');
+      setTPassword('');
+      setTPhone('');
+      setAsgTeacherUid(created.uid);
+      showToast(
+        'success',
+        `Docente "${created.fullName}" creado. Pídele confirmar el enlace enviado a ${created.email} antes de su primer ingreso.`
+      );
+      await loadAllData(authCtx);
+    } catch (err) {
+      showToast('error', mapFirebaseAuthError(err).message);
+    } finally {
+      setTBusy(false);
+    }
+  };
+
+  const resetAssignmentForm = () => {
+    setAsgEditingId(null);
+    setAsgGroup('');
+    setAsgSemester('1º Semestre');
+    setAsgDays(['Lun', 'Mié', 'Vie']);
+    setAsgWeeklyCount(3);
+    setAsgMoodleName('');
+    setAsgMoodleUrl('');
+  };
+
+  const handleSaveAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authCtx) return;
+    const teacher = teachers.find((t) => t.uid === asgTeacherUid);
+    const program = programs.find((p) => p.id === asgProgramId);
+    if (!teacher || !program || !asgGroup.trim()) {
+      showToast('error', 'Selecciona docente, programa oficial y escribe el grupo.');
+      return;
+    }
+    if (asgMoodleUrl.trim() && !isSafeHttpUrl(asgMoodleUrl.trim())) {
+      showToast('error', 'El enlace de Moodle debe comenzar con https:// o http://');
+      return;
+    }
+    setAsgBusy(true);
+    try {
+      await saveAcademicAssignment({
+        id: asgEditingId || undefined,
+        teacherUid: teacher.uid,
+        teacherName: teacher.fullName,
+        teacherEmail: teacher.email,
+        programId: program.id,
+        subject: program.subject,
+        groupName: asgGroup.trim(),
+        semester: asgSemester.trim() || program.semester,
+        campus: asgCampus,
+        scheduleDays: asgDays,
+        expectedWeeklyClasses: asgWeeklyCount,
+        moodleCourseName: asgMoodleName.trim(),
+        moodleCourseUrl: asgMoodleUrl.trim(),
+        active: true,
+        createdByUid: authCtx.uid,
+      });
+      showToast('success', asgEditingId ? 'Asignación actualizada.' : 'Grupo asignado al docente.');
+      resetAssignmentForm();
+      await loadAllData(authCtx);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo guardar la asignación.');
+    } finally {
+      setAsgBusy(false);
+    }
+  };
+
+  // =========================================================================
+  // AI Analysis Triggers (Shared Admin & Docente)
+  // =========================================================================
+
+  const runPlanningAnalysis = async (plan: AcademicPlanning) => {
+    const program = programMap.get(plan.programId);
+    if (!program) {
+      showToast('error', 'No se encontró el programa oficial vinculado a esta planeación.');
+      return;
+    }
+    setAnalyzingId(`p_${plan.id}`);
+    const asg = assignmentMap.get(plan.assignmentId);
+    try {
+      const result = await analyzePlanningApi({
+        programText: program.extractedText,
+        planningText: plan.extractedText,
+        subject: plan.subject,
+        periodType: plan.periodType,
+        periodLabel: plan.periodLabel,
+        dateFrom: plan.dateFrom,
+        dateTo: plan.dateTo,
+        expectedWeeklyClasses: asg?.expectedWeeklyClasses || 0,
+        scheduleDays: asg?.scheduleDays || [],
+        topicsSummary: program.topicsSummary,
+      });
+      await updateAcademicPlanningAnalysis(plan.id, result);
+      if (authCtx) await loadAllData(authCtx);
+      const warn = buildComplianceWarning('planning', result.score);
+      showToast(
+        warn ? 'info' : 'success',
+        warn || `Planeación evaluada: ${result.score}% (${getVerdictMeta(result.verdict).shortLabel}).`
+      );
+      setExpandedReviewId(`p_${plan.id}`);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Error al analizar la planeación.');
+    } finally {
+      setAnalyzingId(null);
+    }
+  };
+
+  const runClassAnalysis = async (cls: AcademicClass) => {
+    const linkedPlan = plannings.find((p) => p.id === cls.planningId);
+    const program = programMap.get(cls.programId);
+    if (!linkedPlan && !program) {
+      showToast('error', 'Vincula primero una planeación o programa para analizar la clase.');
+      return;
+    }
+    setAnalyzingId(`c_${cls.id}`);
+    try {
+      const result = await analyzeClassApi({
+        classText: cls.extractedText,
+        planningText: linkedPlan?.extractedText || '',
+        programText: program?.extractedText || '',
+        subject: cls.subject,
+        classDate: cls.classDate,
+        title: cls.title,
+      });
+      await updateAcademicClassAnalysis(cls.id, result);
+      if (authCtx) await loadAllData(authCtx);
+      showToast(
+        'success',
+        `Clase diaria evaluada: ${result.score}% (${getVerdictMeta(result.verdict).shortLabel}).`
+      );
+      setExpandedReviewId(`c_${cls.id}`);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Error al analizar la clase diaria.');
+    } finally {
+      setAnalyzingId(null);
+    }
+  };
+
+  const handleSaveAdminReview = async (item: ReviewItem) => {
+    const draft = adminDrafts[item.id];
+    if (!draft || !authCtx) return;
+    const rawNum = draft.scoreText.trim();
+    const override =
+      rawNum === ''
+        ? -1
+        : Math.max(0, Math.min(100, Math.round(Number(rawNum) || 0)));
+
+    try {
+      if (item.kind === 'planning') {
+        await reviewAcademicPlanning(item.data.id, {
+          status: draft.status,
+          adminScoreOverride: override,
+          adminComment: draft.comment,
+        });
+      } else {
+        await reviewAcademicClass(item.data.id, {
+          status: draft.status,
+          adminScoreOverride: override,
+          adminComment: draft.comment,
+        });
+      }
+      showToast('success', 'Dictamen de Dirección guardado.');
+      await loadAllData(authCtx);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo guardar el dictamen.');
+    }
+  };
+
+  // =========================================================================
+  // Docente Upload Handlers
+  // =========================================================================
+
+  const handlePlanningFile = async (file: File | undefined) => {
+    if (!file) return;
+    setPlExtracting(true);
+    try {
+      const res = await extractTextFromAcademicFile(file);
+      setPlSourceName(res.fileName);
+      setPlFileType(res.fileType);
+      setPlText(res.text);
+      if (!plPeriodLabel.trim()) {
+        setPlPeriodLabel(res.fileName.replace(/\.(docx|pdf|txt|md)$/i, '').replace(/[_-]+/g, ' ').slice(0, 80));
+      }
+      showToast('success', `Archivo leído: ${res.fileName}`);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo leer el archivo.');
+    } finally {
+      setPlExtracting(false);
+      if (plFileRef.current) plFileRef.current.value = '';
+    }
+  };
+
+  const handleSubmitPlanning = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authCtx) return;
+    const asg = assignmentMap.get(plAssignmentId);
+    if (!asg) {
+      showToast('error', 'Selecciona el grupo y materia.');
+      return;
+    }
+    if (plText.trim().length < 20) {
+      showToast('error', 'Sube un archivo Word/PDF o pega el contenido de tu planeación.');
+      return;
+    }
+    setPlBusy(true);
+    setLastPlanningFeedback(null);
+    try {
+      let targetId = plEditingId || '';
+      if (plEditingId) {
+        await updateAcademicPlanningSubmission(plEditingId, {
+          periodType: plPeriodType,
+          periodLabel: plPeriodLabel.trim() || PERIOD_LABELS[plPeriodType],
+          dateFrom: plDateFrom,
+          dateTo: plDateTo,
+          dueDate: plDueDate,
+          sourceFileName: plSourceName || 'Captura directa',
+          fileType: plFileType,
+          extractedText: plText.trim(),
+        });
+      } else {
+        targetId = await createAcademicPlanning({
+          assignment: asg,
+          periodType: plPeriodType,
+          periodLabel: plPeriodLabel.trim() || PERIOD_LABELS[plPeriodType],
+          dateFrom: plDateFrom,
+          dateTo: plDateTo,
+          dueDate: plDueDate,
+          sourceFileName: plSourceName || 'Captura directa',
+          fileType: plFileType,
+          extractedText: plText.trim(),
+        });
+      }
+
+      const program = programMap.get(asg.programId);
+      if (program) {
+        try {
+          const result = await analyzePlanningApi({
+            programText: program.extractedText,
+            planningText: plText.trim(),
+            subject: asg.subject,
+            periodType: plPeriodType,
+            periodLabel: plPeriodLabel.trim() || PERIOD_LABELS[plPeriodType],
+            dateFrom: plDateFrom,
+            dateTo: plDateTo,
+            expectedWeeklyClasses: asg.expectedWeeklyClasses,
+            scheduleDays: asg.scheduleDays,
+            topicsSummary: program.topicsSummary,
+          });
+          await updateAcademicPlanningAnalysis(targetId, result);
+          const warning = buildComplianceWarning('planning', result.score);
+          setLastPlanningFeedback({
+            score: result.score,
+            summary: result.summary,
+            warning,
+            missingTopics: result.missingTopics,
+            timeNotes: result.outOfOrderNotes,
+          });
+          showToast(
+            warning ? 'info' : 'success',
+            warning || `Planeación aprobada: ${result.score}% de coincidencia.`
+          );
+        } catch {
+          setLastPlanningFeedback({
+            score: -1,
+            summary: 'Planeación guardada. El análisis automático quedó pendiente para reintento.',
+            warning: null,
+            missingTopics: [],
+            timeNotes: '',
+          });
+        }
+      } else {
+        showToast('success', plEditingId ? 'Planeación actualizada.' : 'Planeación registrada correctamente.');
+      }
+
+      setPlEditingId(null);
+      setPlText('');
+      setPlSourceName('');
+      setPlPeriodLabel('');
+      setPlFileType('manual');
+      await loadAllData(authCtx);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo subir la planeación.');
+    } finally {
+      setPlBusy(false);
+    }
+  };
+
+  const handleClassFile = async (file: File | undefined) => {
+    if (!file) return;
+    setClExtracting(true);
+    try {
+      const res = await extractTextFromAcademicFile(file);
+      setClSourceName(res.fileName);
+      setClFileType(res.fileType);
+      setClText(res.text);
+      if (!clTitle.trim()) {
+        setClTitle(res.fileName.replace(/\.(docx|pdf|txt|md)$/i, '').replace(/[_-]+/g, ' ').slice(0, 120));
+      }
+      showToast('success', `Clase leída: ${res.fileName}`);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo leer el archivo.');
+    } finally {
+      setClExtracting(false);
+      if (clFileRef.current) clFileRef.current.value = '';
+    }
+  };
+
+  const handleSubmitClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authCtx) return;
+    const asg = assignmentMap.get(clAssignmentId);
+    if (!asg) {
+      showToast('error', 'Selecciona el grupo y materia.');
+      return;
+    }
+    if (clTitle.trim().length < 2) {
+      showToast('error', 'Escribe el título o tema de la clase diaria.');
+      return;
+    }
+    if (clExternalUrl.trim() && !isSafeHttpUrl(clExternalUrl.trim())) {
+      showToast('error', 'El enlace a Moodle debe comenzar con https:// o http://');
+      return;
+    }
+    if (clText.trim().length < 20 && !clExternalUrl.trim()) {
+      showToast('error', 'Sube el documento Word/PDF de la clase, pega el texto o indica el enlace a Moodle.');
+      return;
+    }
+    setClBusy(true);
+    setLastClassFeedback(null);
+    try {
+      const fileType: AcademicClassSourceType =
+        clText.trim().length >= 20 ? clFileType : 'link';
+      let targetId = clEditingId || '';
+      if (clEditingId) {
+        await updateAcademicClassSubmission(clEditingId, {
+          planningId: clPlanningId,
+          classDate: clDate,
+          weekLabel: clWeekLabel.trim(),
+          title: clTitle.trim(),
+          sourceFileName: clSourceName || (fileType === 'link' ? 'Enlace Moodle' : 'Captura directa'),
+          fileType,
+          extractedText: clText.trim(),
+          externalPlatformUrl: clExternalUrl.trim(),
+          publishToStudentView: clPublishStudent,
+        });
+      } else {
+        targetId = await createAcademicClass({
+          assignment: asg,
+          planningId: clPlanningId,
+          classDate: clDate,
+          weekLabel: clWeekLabel.trim(),
+          title: clTitle.trim(),
+          sourceFileName: clSourceName || (fileType === 'link' ? 'Enlace Moodle' : 'Captura directa'),
+          fileType,
+          extractedText: clText.trim(),
+          externalPlatformUrl: clExternalUrl.trim(),
+          publishToStudentView: clPublishStudent,
+        });
+      }
+
+      const linkedPlan = plannings.find((p) => p.id === clPlanningId);
+      const program = programMap.get(asg.programId);
+      if (clText.trim().length >= 20 && (linkedPlan || program)) {
+        try {
+          const result = await analyzeClassApi({
+            classText: clText.trim(),
+            planningText: linkedPlan?.extractedText || '',
+            programText: program?.extractedText || '',
+            subject: asg.subject,
+            classDate: clDate,
+            title: clTitle.trim(),
+          });
+          await updateAcademicClassAnalysis(targetId, result);
+          const warning = buildComplianceWarning('class', result.score);
+          setLastClassFeedback({
+            score: result.score,
+            summary: result.summary,
+            warning,
+            missingTopics: result.missingTopics,
+          });
+          showToast(
+            warning ? 'info' : 'success',
+            warning || `Clase diaria aprobada: ${result.score}% de coincidencia.`
+          );
+        } catch {
+          setLastClassFeedback({
+            score: -1,
+            summary: 'Clase guardada. El análisis automático quedó pendiente para reintento.',
+            warning: null,
+            missingTopics: [],
+          });
+        }
+      } else {
+        showToast('success', clEditingId ? 'Clase diaria actualizada.' : 'Clase diaria registrada correctamente.');
+      }
+
+      setClEditingId(null);
+      setClTitle('');
+      setClText('');
+      setClSourceName('');
+      setClFileType('manual');
+      await loadAllData(authCtx);
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo subir la clase diaria.');
+    } finally {
+      setClBusy(false);
+    }
+  };
+
+  // Delete confirmed handler
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete || !authCtx) return;
+    try {
+      if (confirmDelete.kind === 'program') await deleteAcademicProgram(confirmDelete.id);
+      if (confirmDelete.kind === 'assignment') await deleteAcademicAssignment(confirmDelete.id);
+      if (confirmDelete.kind === 'planning') await deleteAcademicPlanning(confirmDelete.id);
+      if (confirmDelete.kind === 'class') await deleteAcademicClass(confirmDelete.id);
+      setConfirmDelete(null);
+      await loadAllData(authCtx);
+      showToast('success', 'Registro eliminado.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo eliminar.');
+      setConfirmDelete(null);
+    }
+  };
+
+  // =========================================================================
+  // Render: Loading / Auth Gate
+  // =========================================================================
+
+  if (authLoading) {
+    return (
+      <div className="max-w-lg mx-auto my-12 bg-white rounded-2xl border border-slate-200 p-10 text-center shadow-sm">
+        <Loader2 className="w-8 h-8 animate-spin text-[#0B243E] mx-auto mb-3" />
+        <p className="text-sm text-slate-600">Verificando sesión en Control Académico…</p>
+      </div>
+    );
+  }
+
+  if (!firebaseUser) {
+    return (
+      <div className="max-w-md mx-auto my-8 px-4">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div className="bg-[#0B243E] text-white px-6 py-5">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-400 text-[#0B243E] flex items-center justify-center shrink-0">
+                <GraduationCap className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold leading-tight">Control Académico</h2>
+                <p className="text-xs text-sky-200">
+                  Elige tu área: Maestros o Administrativa
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-1.5 mt-4 p-1 rounded-xl bg-white/10">
+              <button
+                type="button"
+                onClick={() => setLoginArea('docente')}
+                className={`py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  loginArea === 'docente'
+                    ? 'bg-amber-400 text-[#0B243E]'
+                    : 'text-white/85 hover:text-white'
+                }`}
+              >
+                Área de Maestros
+              </button>
+              <button
+                type="button"
+                onClick={() => setLoginArea('admin')}
+                className={`py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                  loginArea === 'admin'
+                    ? 'bg-amber-400 text-[#0B243E]'
+                    : 'text-white/85 hover:text-white'
+                }`}
+              >
+                Área Administrativa
+              </button>
+            </div>
+          </div>
+
+          <div className="p-6 space-y-4">
+            <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">
+              {loginArea === 'docente'
+                ? 'Ingresa con tu correo y contraseña asignados por Dirección para consultar tus programas y subir tu planeación y clase diaria.'
+                : 'Área exclusiva de Dirección y Coordinación para cargar programas de estudio, asignar grupos y revisar el cumplimiento.'}
+            </div>
+
+            {authError && (
+              <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{authError}</span>
+              </div>
+            )}
+            {authNotice && (
+              <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{authNotice}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleEmailSignIn} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Correo electrónico
+                </label>
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="email"
+                    required
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder={
+                      loginArea === 'docente'
+                        ? 'docente@prepaenlinea.com.mx'
+                        : 'direccion@prepaenlinea.com.mx'
+                    }
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0B243E]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Contraseña
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                  <input
+                    type="password"
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0B243E]"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
+              >
+                {authBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>
+                  {loginArea === 'docente'
+                    ? 'Entrar a Área de Maestros'
+                    : 'Entrar a Área Administrativa'}
+                </span>
+              </button>
+            </form>
+
+            <div className="flex items-center justify-between text-xs">
+              <button
+                type="button"
+                onClick={handlePasswordReset}
+                disabled={authBusy}
+                className="text-sky-700 hover:text-sky-900 font-medium cursor-pointer"
+              >
+                ¿Olvidaste tu contraseña?
+              </button>
+            </div>
+
+            {loginArea === 'admin' && (
+              <>
+                <div className="relative py-1">
+                  <div className="border-t border-slate-200" />
+                  <span className="bg-white px-2 text-[11px] text-slate-400 absolute left-1/2 -translate-x-1/2 -top-1">
+                    o acceso con Google
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleGoogleSignIn}
+                  disabled={authBusy}
+                  className="w-full py-2.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-800 text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <ShieldCheck className="w-4 h-4 text-[#0B243E]" />
+                  <span>Entrar con Google</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!firebaseUser.emailVerified) {
+    return (
+      <div className="max-w-md mx-auto my-8 px-4">
+        <div className="bg-white rounded-2xl border border-amber-200 p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2.5 text-amber-800">
+            <Mail className="w-5 h-5" />
+            <h2 className="text-base font-bold">Verifica tu correo electrónico</h2>
+          </div>
+          <p className="text-sm text-slate-600">
+            Enviamos un enlace de confirmación a <strong>{firebaseUser.email}</strong>. Ábrelo y luego pulsa &ldquo;Ya verifiqué&rdquo; para ingresar.
+          </p>
+          {authError && <p className="text-xs text-rose-700 bg-rose-50 p-2.5 rounded-lg">{authError}</p>}
+          {authNotice && <p className="text-xs text-emerald-700 bg-emerald-50 p-2.5 rounded-lg">{authNotice}</p>}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleRefreshVerification}
+              disabled={authBusy}
+              className="px-4 py-2 rounded-lg bg-[#0B243E] text-white text-xs font-semibold cursor-pointer"
+            >
+              Ya verifiqué
+            </button>
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={authBusy}
+              className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+            >
+              Reenviar enlace
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="px-4 py-2 rounded-lg text-rose-700 hover:bg-rose-50 text-xs font-semibold cursor-pointer ml-auto"
+            >
+              Cerrar sesión
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authCtx || (!authCtx.isAdmin && !authCtx.isDocente)) {
+    return (
+      <div className="max-w-md mx-auto my-8 px-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+          <div className="flex items-center gap-2.5 text-slate-800">
+            <AlertCircle className="w-5 h-5 text-amber-600" />
+            <h2 className="text-base font-bold">Cuenta sin rol docente asignado</h2>
+          </div>
+          <p className="text-sm text-slate-600">
+            Iniciaste sesión como <strong>{firebaseUser.email}</strong>, pero tu cuenta aún no tiene acceso de <strong>Dirección</strong> ni de <strong>Docente</strong> activo. Solicita a Dirección que te registre en <em>Maestros y Grupos</em>.
+          </p>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0B243E] text-white text-xs font-semibold cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Cerrar sesión</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isAdmin = authCtx.isAdmin;
+
+  // =========================================================================
+  // Shared Helpers for Student Preview
+  // =========================================================================
+
+  const publishedClasses = classes.filter((c) => c.publishToStudentView);
+  const selectedStudentAsg =
+    assignments.find((a) => a.id === selectedStudentCourseId) || assignments[0] || null;
+  const studentCourseClasses = selectedStudentAsg
+    ? publishedClasses.filter((c) => c.assignmentId === selectedStudentAsg.id)
+    : [];
+
+  const groupedByBlock = studentCourseClasses.reduce<Record<string, AcademicClass[]>>(
+    (acc, cls) => {
+      const key = cls.weekLabel?.trim() || monthHeaderFromYmd(cls.classDate);
+      if (!acc[key]) acc[key] = [];
+      acc[key].push(cls);
+      return acc;
+    },
+    {}
+  );
+
+  // =========================================================================
+  // Main Workspace Render
+  // =========================================================================
+
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 pb-12 space-y-5">
+      {/* Top Role Bar */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#0B243E] text-amber-400 flex items-center justify-center shrink-0">
+            <GraduationCap className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base font-bold text-slate-900 truncate">
+              Control Académico · {isAdmin && adminViewMode === 'admin' ? 'Área Administrativa' : 'Área de Maestros'}
+            </h2>
+            <p className="text-xs text-slate-500 truncate">
+              {isAdmin ? 'Dirección / Coordinación' : 'Docente'} · {authCtx.fullName} ({authCtx.email})
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && (
+            <div className="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200">
+              <button
+                type="button"
+                onClick={() => setAdminViewMode('admin')}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors ${
+                  adminViewMode === 'admin'
+                    ? 'bg-[#0B243E] text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Área Administrativa
+              </button>
+              <button
+                type="button"
+                onClick={() => setAdminViewMode('teacher')}
+                className={`px-2.5 py-1 rounded-md text-xs font-bold cursor-pointer transition-colors ${
+                  adminViewMode === 'teacher'
+                    ? 'bg-amber-400 text-[#0B243E]'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Área de Maestros
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => loadAllData(authCtx)}
+            disabled={dataLoading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${dataLoading ? 'animate-spin' : ''}`} />
+            <span>Actualizar</span>
+          </button>
+
+          <a
+            href={MOODLE_BASE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 border border-sky-200 hover:bg-sky-100 text-xs font-semibold text-sky-900"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span>Moodle</span>
+          </a>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-xs font-semibold text-rose-700 cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Salir</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Feedback Banner */}
+      {feedbackBanner && (
+        <div
+          className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            feedbackBanner.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : feedbackBanner.type === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
+              : 'bg-sky-50 border-sky-200 text-sky-900'
+          }`}
+        >
+          <div className="flex items-start gap-2">
+            {feedbackBanner.type === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <span>{feedbackBanner.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedbackBanner(null)}
+            className="opacity-70 hover:opacity-100 cursor-pointer"
+            aria-label="Cerrar aviso"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      {isAdmin && adminViewMode === 'admin' ? (
+        <div className="flex flex-wrap gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
+          {(
+            [
+              { id: 'dashboard', label: 'Tablero y Dictamen', icon: LayoutGrid, count: complianceRows.length },
+              { id: 'programs', label: 'Programas (SEP)', icon: BookOpen, count: programs.length },
+              { id: 'teachers', label: 'Maestros y Grupos', icon: Users, count: teachers.length },
+              { id: 'upload_planning', label: 'Subir Planeación', icon: Calendar, count: plannings.length },
+              { id: 'upload_class', label: 'Subir Clase Diaria', icon: FileText, count: classes.length },
+              { id: 'reviews', label: 'Revisiones', icon: Sparkles, count: plannings.length + classes.length },
+              { id: 'student', label: 'Vista Alumno (Repaso)', icon: Eye, count: publishedClasses.length },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = adminTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setAdminTab(t.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#0B243E] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                    active ? 'bg-amber-400 text-[#0B243E]' : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {t.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="flex flex-wrap gap-2 bg-white p-1.5 rounded-xl border border-slate-200 shadow-sm">
+          {(
+            [
+              { id: 'courses', label: 'Mis Materias y Programas', icon: BookOpen, count: assignments.length },
+              { id: 'planning', label: 'Subir Planeación', icon: Calendar, count: plannings.length },
+              { id: 'classes', label: 'Subir Clase Diaria', icon: FileText, count: classes.length },
+            ] as const
+          ).map((t) => {
+            const Icon = t.icon;
+            const active = teacherTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTeacherTab(t.id)}
+                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#0B243E] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{t.label}</span>
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                    active ? 'bg-amber-400 text-[#0B243E]' : 'bg-slate-100 text-slate-600'
+                  }`}
+                >
+                  {t.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* ADMIN VIEW 1: TABLERO Y DICTAMEN                                  */}
+      {/* ================================================================= */}
+      {isAdmin && adminViewMode === 'admin' && adminTab === 'dashboard' && (
+        <div className="space-y-4">
+          {/* KPI Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            {[
+              { label: 'Prom. Planeación', value: kpis.avgPlanning >= 0 ? `${kpis.avgPlanning}%` : '—', tone: 'text-slate-900', bg: 'bg-white border-slate-200' },
+              { label: 'Prom. Clases', value: kpis.avgClass >= 0 ? `${kpis.avgClass}%` : '—', tone: 'text-slate-900', bg: 'bg-white border-slate-200' },
+              { label: 'Cumplen (≥85%)', value: String(kpis.greenCount), tone: 'text-emerald-800', bg: 'bg-emerald-50 border-emerald-200' },
+              { label: 'Parcial (65–84%)', value: String(kpis.yellowCount), tone: 'text-amber-800', bg: 'bg-amber-50 border-amber-200' },
+              { label: 'No cumple (<65%)', value: String(kpis.redCount), tone: 'text-rose-800', bg: 'bg-rose-50 border-rose-200' },
+              { label: 'Puntualidad', value: kpis.onTimePct >= 0 ? `${kpis.onTimePct}%` : '—', tone: 'text-sky-900', bg: 'bg-sky-50 border-sky-200' },
+            ].map((k) => (
+              <div key={k.label} className={`rounded-xl border p-3.5 shadow-sm ${k.bg}`}>
+                <p className="text-[11px] font-medium text-slate-600">{k.label}</p>
+                <p className={`text-2xl font-bold mt-1 ${k.tone}`}>{k.value}</p>
+              </div>
+            ))}
+          </div>
+
+          {/* Filters + Exports */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar docente, grupo, materia o curso Moodle…"
+                  className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0B243E]"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportAcademicComplianceExcel({
+                      rows: filteredComplianceRows,
+                      plannings,
+                      classes,
+                      programs,
+                      filterLabel: currentFilterLabel,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-900 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportAcademicCompliancePdf({
+                      rows: filteredComplianceRows,
+                      filterLabel: currentFilterLabel,
+                      ...kpis,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B243E] hover:bg-[#13365a] text-xs font-semibold text-white cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Dictamen PDF</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <select
+                value={filterCampus}
+                onChange={(e) => setFilterCampus(e.target.value)}
+                className="px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="todos">Todos los planteles</option>
+                <option value="saltillo">Saltillo</option>
+                <option value="ramos-arizpe">Ramos Arizpe</option>
+              </select>
+              <select
+                value={filterGroup}
+                onChange={(e) => setFilterGroup(e.target.value)}
+                className="px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="todos">Todos los grupos</option>
+                {filterOptions.groups.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+              <select
+                value={filterSubject}
+                onChange={(e) => setFilterSubject(e.target.value)}
+                className="px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="todos">Todas las materias</option>
+                {filterOptions.subjects.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              <select
+                value={filterTeacher}
+                onChange={(e) => setFilterTeacher(e.target.value)}
+                className="px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="todos">Todos los docentes</option>
+                {filterOptions.teacherNames.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+              <select
+                value={filterVerdict}
+                onChange={(e) => setFilterVerdict(e.target.value)}
+                className="px-2.5 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="todos">Todo el semáforo</option>
+                <option value="cumple">Verde · Cumple (≥85%)</option>
+                <option value="parcial">Amarillo · Parcial (65–84%)</option>
+                <option value="no_cumple">Rojo · No cumple (&lt;65%)</option>
+                <option value="pendiente">Sin analizar</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Matrix Table */}
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            {filteredComplianceRows.length === 0 ? (
+              <div className="p-10 text-center space-y-2">
+                <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
+                <p className="text-sm font-semibold text-slate-700">
+                  Aún no hay asignaciones registradas
+                </p>
+                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  1) Sube un programa oficial en <strong>Programas (SEP)</strong>, 2) crea tus docentes y grupos en <strong>Maestros y Grupos</strong>, y aquí verás el semáforo automático de cumplimiento.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                      <th className="py-3 px-4">Docente</th>
+                      <th className="py-3 px-3">Grupo / Materia</th>
+                      <th className="py-3 px-3">Plantel</th>
+                      <th className="py-3 px-3 text-center">Planeación vs Prog.</th>
+                      <th className="py-3 px-3 text-center">Clase vs Planeación</th>
+                      <th className="py-3 px-3 text-center">Entregas</th>
+                      <th className="py-3 px-3 text-center">Puntualidad</th>
+                      <th className="py-3 px-4 text-center">Semáforo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 text-xs">
+                    {filteredComplianceRows.map((row) => {
+                      const vMeta = getVerdictMeta(row.overallVerdict);
+                      return (
+                        <tr key={row.assignment.id} className="hover:bg-slate-50/80">
+                          <td className="py-3 px-4">
+                            <p className="font-semibold text-slate-900">{row.assignment.teacherName}</p>
+                            <p className="text-[11px] text-slate-500">{row.assignment.teacherEmail}</p>
+                          </td>
+                          <td className="py-3 px-3">
+                            <p className="font-semibold text-slate-800">
+                              {row.assignment.groupName} · {row.assignment.subject}
+                            </p>
+                            <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                              <span>{row.programTitle}</span>
+                              {row.assignment.moodleCourseUrl && isSafeHttpUrl(row.assignment.moodleCourseUrl) && (
+                                <a
+                                  href={row.assignment.moodleCourseUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-0.5 text-sky-700 hover:underline font-medium"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  Moodle
+                                </a>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-3 px-3 text-slate-700">{campusName(row.assignment.campus)}</td>
+                          <td className="py-3 px-3 text-center">
+                            {row.planningAvgScore >= 0 ? (
+                              <div className="inline-flex flex-col items-center gap-1 min-w-[78px]">
+                                <span className="font-bold text-slate-900">{row.planningAvgScore}%</span>
+                                <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full ${getVerdictMeta(computeVerdictFromScore(row.planningAvgScore)).barClass}`}
+                                    style={{ width: `${row.planningAvgScore}%` }}
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">Pendiente</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-center">
+                            {row.classAvgScore >= 0 ? (
+                              <div className="inline-flex flex-col items-center gap-1 min-w-[78px]">
+                                <span className="font-bold text-slate-900">{row.classAvgScore}%</span>
+                                <div className="w-16 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full ${getVerdictMeta(computeVerdictFromScore(row.classAvgScore)).barClass}`}
+                                    style={{ width: `${row.classAvgScore}%` }}
+                                  />
+                                </div>
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">Pendiente</span>
+                            )}
+                          </td>
+                          <td className="py-3 px-3 text-center text-slate-700">
+                            {row.planningCount} plan · {row.classCount} clases
+                          </td>
+                          <td className="py-3 px-3 text-center font-semibold text-slate-800">
+                            {row.onTimePct >= 0 ? `${row.onTimePct}%` : '—'}
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <span
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${vMeta.badgeClass}`}
+                            >
+                              <span className={`w-2 h-2 rounded-full ${vMeta.dotClass}`} />
+                              {row.overallScore >= 0 ? `${row.overallScore}% · ${vMeta.shortLabel}` : 'Pendiente'}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* ADMIN VIEW 2: PROGRAMAS DE ESTUDIO (SEP / MCCEMS)                 */}
+      {/* ================================================================= */}
+      {isAdmin && adminViewMode === 'admin' && adminTab === 'programs' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Upload / Edit Form */}
+          <form
+            onSubmit={handleSaveProgram}
+            className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5 h-fit"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">
+                {progEditingId ? 'Editar Programa Oficial' : 'Cargar Programa de Estudios (SEP / MCCEMS)'}
+              </h3>
+              {progEditingId && (
+                <button
+                  type="button"
+                  onClick={resetProgramForm}
+                  className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Título del programa
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={progTitle}
+                  onChange={(e) => setProgTitle(e.target.value)}
+                  placeholder="Ej. Programa Oficial Química I — MCCEMS"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Materia</label>
+                <input
+                  type="text"
+                  required
+                  value={progSubject}
+                  onChange={(e) => setProgSubject(e.target.value)}
+                  placeholder="Ej. Química I"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Semestre</label>
+                <input
+                  type="text"
+                  value={progSemester}
+                  onChange={(e) => setProgSemester(e.target.value)}
+                  placeholder="1º Semestre"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Ciclo</label>
+                <input
+                  type="text"
+                  value={progCycle}
+                  onChange={(e) => setProgCycle(e.target.value)}
+                  placeholder="2026-2027"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Plantel</label>
+                <select
+                  value={progCampus}
+                  onChange={(e) => setProgCampus(e.target.value as AcademicCampusScope)}
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+                >
+                  <option value="ambos">Ambos planteles</option>
+                  <option value="saltillo">Saltillo</option>
+                  <option value="ramos-arizpe">Ramos Arizpe</option>
+                </select>
+              </div>
+            </div>
+
+            {/* File drop button */}
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3.5 text-center">
+              <input
+                ref={progFileRef}
+                type="file"
+                accept=".docx,.pdf,.txt,.md"
+                onChange={(e) => void handleProgramFileUpload(e.target.files?.[0])}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => progFileRef.current?.click()}
+                disabled={extractingProgFile}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                {extractingProgFile ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Upload className="w-4 h-4" />
+                )}
+                <span>
+                  {extractingProgFile
+                    ? 'Extrayendo contenido…'
+                    : 'Subir Word (.docx), PDF o TXT'}
+                </span>
+              </button>
+              <p className="text-[11px] text-slate-500 mt-1.5">
+                {progSourceName
+                  ? `Archivo cargado: ${progSourceName}`
+                  : 'O pega abajo el texto completo del programa'}
+              </p>
+            </div>
+
+            {/* Batch Multi-file Upload */}
+            <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-sky-950">
+                    Subida múltiple por lote (varios PDF/Word)
+                  </p>
+                  <p className="text-[11px] text-sky-800">
+                    Selecciona todas las materias de {progSemester || 'tu semestre'} de un solo clic.
+                  </p>
+                </div>
+                <input
+                  ref={batchProgFileRef}
+                  type="file"
+                  multiple
+                  accept=".docx,.pdf,.txt,.md"
+                  onChange={(e) => void handleBatchProgramsUpload(e.target.files)}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={batchBusy}
+                  onClick={() => batchProgFileRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-800 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  {batchBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-3.5 h-3.5" />
+                  )}
+                  <span>{batchBusy ? 'Subiendo lote…' : 'Subir varios archivos'}</span>
+                </button>
+              </div>
+              <label className="inline-flex items-center gap-2 text-[11px] text-sky-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={batchAutoTopics}
+                  onChange={(e) => setBatchAutoTopics(e.target.checked)}
+                  className="rounded border-sky-300"
+                />
+                <span>Extraer temas clave automáticamente de cada archivo</span>
+              </label>
+              {batchProgress && (
+                <div className="space-y-1.5 pt-1">
+                  <p className="text-[11px] font-semibold text-sky-900">
+                    {batchBusy
+                      ? `Procesando ${batchProgress.current} de ${batchProgress.total}: ${batchProgress.fileName}`
+                      : `Completado: ${batchProgress.results.filter((r) => r.ok).length} de ${batchProgress.total} guardados`}
+                  </p>
+                  <div className="max-h-32 overflow-y-auto space-y-1">
+                    {batchProgress.results.map((r, i) => (
+                      <div
+                        key={`${r.fileName}-${i}`}
+                        className={`text-[11px] px-2 py-1 rounded border flex items-center justify-between gap-2 ${
+                          r.ok
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            : 'bg-rose-50 border-rose-200 text-rose-900'
+                        }`}
+                      >
+                        <span className="truncate font-medium">{r.fileName}</span>
+                        <span className="shrink-0">{r.detail}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Contenido del programa ({progText.length.toLocaleString('es-MX')} caracteres)
+                </label>
+                <button
+                  type="button"
+                  onClick={handleExtractTopics}
+                  disabled={extractingTopics || progText.trim().length < 20}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:text-sky-900 disabled:opacity-50 cursor-pointer"
+                >
+                  {extractingTopics ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                  <span>Extraer temas clave</span>
+                </button>
+              </div>
+              <textarea
+                rows={7}
+                required
+                value={progText}
+                onChange={(e) => setProgText(e.target.value)}
+                placeholder="Aquí aparece el texto extraído de tu archivo Word o PDF, o pégalo directamente…"
+                className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 font-mono"
+              />
+            </div>
+
+            {progTopics.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-slate-700">
+                  Temas / progresiones detectadas ({progTopics.length}):
+                </p>
+                <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200">
+                  {progTopics.map((t, idx) => (
+                    <span
+                      key={`${t}-${idx}`}
+                      className="text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={progBusy}
+              className="w-full py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
+            >
+              {progBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+              <span>{progEditingId ? 'Guardar cambios' : 'Guardar Programa Oficial'}</span>
+            </button>
+          </form>
+
+          {/* List of Programs */}
+          <div className="lg:col-span-7 space-y-3">
+            {programs.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+                No hay programas oficiales cargados todavía.
+              </div>
+            ) : (
+              programs.map((p) => (
+                <div
+                  key={p.id}
+                  className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h4 className="text-sm font-bold text-slate-900">{p.title}</h4>
+                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">
+                        {p.fileType}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-600">
+                      <strong>{p.subject}</strong> · {p.semester} · {campusName(p.campus)}
+                      {p.cycle ? ` · Ciclo ${p.cycle}` : ''}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {p.sourceFileName} · {p.extractedText.length.toLocaleString('es-MX')} caracteres ·{' '}
+                      {p.topicsSummary.length} temas extraídos
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setReadingProgram(p)}
+                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                    >
+                      Ver
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProgEditingId(p.id);
+                        setProgTitle(p.title);
+                        setProgSubject(p.subject);
+                        setProgSemester(p.semester);
+                        setProgCycle(p.cycle);
+                        setProgCampus(p.campus);
+                        setProgSourceName(p.sourceFileName);
+                        setProgFileType(p.fileType);
+                        setProgText(p.extractedText);
+                        setProgTopics(p.topicsSummary);
+                      }}
+                      className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                      aria-label="Editar programa"
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfirmDelete({ kind: 'program', id: p.id, label: p.title })
+                      }
+                      className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 cursor-pointer"
+                      aria-label="Eliminar programa"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* ADMIN VIEW 3: MAESTROS Y GRUPOS (+ Moodle URL)                    */}
+      {/* ================================================================= */}
+      {isAdmin && adminViewMode === 'admin' && adminTab === 'teachers' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          {/* Left: Create Teacher + Assign Group */}
+          <div className="lg:col-span-5 space-y-5">
+            <form
+              onSubmit={handleCreateTeacher}
+              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+            >
+              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-[#0B243E]" />
+                <span>Registrar cuenta de Docente</span>
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                El docente entrará únicamente a sus grupos asignados sin ver Cobranza, Campañas ni Aspirantes.
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="sm:col-span-2">
+                  <input
+                    type="text"
+                    required
+                    value={tFullName}
+                    onChange={(e) => setTFullName(e.target.value)}
+                    placeholder="Nombre completo del docente"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                  />
+                </div>
+                <input
+                  type="text"
+                  value={tUsername}
+                  onChange={(e) => setTUsername(e.target.value)}
+                  placeholder="Usuario corto (opcional)"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+                <input
+                  type="tel"
+                  value={tPhone}
+                  onChange={(e) => setTPhone(e.target.value)}
+                  placeholder="Teléfono (opcional)"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+                <input
+                  type="email"
+                  required
+                  value={tEmail}
+                  onChange={(e) => setTEmail(e.target.value)}
+                  placeholder="Correo electrónico"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={tPassword}
+                  onChange={(e) => setTPassword(e.target.value)}
+                  placeholder="Contraseña inicial (mín. 6)"
+                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+                <select
+                  value={tCampus}
+                  onChange={(e) => setTCampus(e.target.value as AcademicCampusScope)}
+                  className="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+                >
+                  <option value="saltillo">Saltillo</option>
+                  <option value="ramos-arizpe">Ramos Arizpe</option>
+                  <option value="ambos">Ambos planteles</option>
+                </select>
+              </div>
+
+              <button
+                type="submit"
+                disabled={tBusy}
+                className="w-full py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
+              >
+                {tBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>Crear acceso docente</span>
+              </button>
+            </form>
+
+            <form
+              onSubmit={handleSaveAssignment}
+              className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <Plus className="w-4 h-4 text-[#0B243E]" />
+                  <span>{asgEditingId ? 'Editar asignación' : 'Asignar Grupo y Materia'}</span>
+                </h3>
+                {asgEditingId && (
+                  <button
+                    type="button"
+                    onClick={resetAssignmentForm}
+                    className="text-xs text-slate-500 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <select
+                  required
+                  value={asgTeacherUid}
+                  onChange={(e) => setAsgTeacherUid(e.target.value)}
+                  className="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+                >
+                  <option value="">Selecciona docente…</option>
+                  {teachers.map((t) => (
+                    <option key={t.uid} value={t.uid}>
+                      {t.fullName} ({t.email})
+                    </option>
+                  ))}
+                </select>
+                <select
+                  required
+                  value={asgProgramId}
+                  onChange={(e) => {
+                    setAsgProgramId(e.target.value);
+                    const p = programMap.get(e.target.value);
+                    if (p) setAsgSemester(p.semester);
+                  }}
+                  className="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+                >
+                  <option value="">Selecciona programa oficial…</option>
+                  {programs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.subject} — {p.title}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  required
+                  value={asgGroup}
+                  onChange={(e) => setAsgGroup(e.target.value)}
+                  placeholder="Grupo (ej. 1º Vespertino D)"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+                <input
+                  type="text"
+                  value={asgSemester}
+                  onChange={(e) => setAsgSemester(e.target.value)}
+                  placeholder="Semestre"
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+                <select
+                  value={asgCampus}
+                  onChange={(e) => setAsgCampus(e.target.value as CampusId)}
+                  className="px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+                >
+                  <option value="saltillo">Saltillo</option>
+                  <option value="ramos-arizpe">Ramos Arizpe</option>
+                </select>
+                <div>
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={asgWeeklyCount}
+                    onChange={(e) => setAsgWeeklyCount(Number(e.target.value) || 3)}
+                    placeholder="Clases/semana"
+                    className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                  />
+                </div>
+                <div className="sm:col-span-2">
+                  <p className="text-[11px] font-semibold text-slate-600 mb-1">Días de clase</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {WEEKDAY_OPTIONS.map((d) => {
+                      const active = asgDays.includes(d.id);
+                      return (
+                        <button
+                          key={d.id}
+                          type="button"
+                          onClick={() =>
+                            setAsgDays((prev) =>
+                              prev.includes(d.id) ? prev.filter((x) => x !== d.id) : [...prev, d.id]
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                            active
+                              ? 'bg-[#0B243E] text-white border-[#0B243E]'
+                              : 'bg-white text-slate-600 border-slate-300'
+                          }`}
+                        >
+                          {d.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={asgMoodleName}
+                  onChange={(e) => setAsgMoodleName(e.target.value)}
+                  placeholder="Nombre en Moodle (ej. QUÍMICA I-1º VES-D)"
+                  className="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+                <input
+                  type="url"
+                  value={asgMoodleUrl}
+                  onChange={(e) => setAsgMoodleUrl(e.target.value)}
+                  placeholder="URL curso Moodle (ej. https://prepasaltillo.com.mx/course/view.php?id=720)"
+                  className="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={asgBusy}
+                className="w-full py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
+              >
+                {asgBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{asgEditingId ? 'Guardar cambios' : 'Guardar asignación'}</span>
+              </button>
+            </form>
+          </div>
+
+          {/* Right: Lists */}
+          <div className="lg:col-span-7 space-y-5">
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">
+                Docentes registrados ({teachers.length})
+              </h3>
+              {teachers.length === 0 ? (
+                <p className="text-xs text-slate-500">Aún no hay docentes dados de alta.</p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {teachers.map((t) => (
+                    <div key={t.uid} className="py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">{t.fullName}</p>
+                        <p className="text-[11px] text-slate-500 truncate">
+                          {t.email} · {campusName(t.campus)}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!authCtx) return;
+                          await toggleTeacherActive(t.uid, !t.active);
+                          await loadAllData(authCtx);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                          t.active
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                            : 'bg-slate-100 border-slate-300 text-slate-600'
+                        }`}
+                      >
+                        {t.active ? 'Activo' : 'Suspendido'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3">
+              <h3 className="text-sm font-bold text-slate-900">
+                Asignaciones activas ({assignments.length})
+              </h3>
+              {assignments.length === 0 ? (
+                <p className="text-xs text-slate-500">Sin grupos asignados todavía.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {assignments.map((a) => (
+                    <div
+                      key={a.id}
+                      className="rounded-xl border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-bold text-slate-900">
+                          {a.groupName} · {a.subject} — {a.teacherName}
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {campusName(a.campus)} · {a.scheduleDays.join(', ')} ({a.expectedWeeklyClasses}/sem)
+                          {a.moodleCourseName ? ` · Moodle: ${a.moodleCourseName}` : ''}
+                        </p>
+                        {a.moodleCourseUrl && isSafeHttpUrl(a.moodleCourseUrl) && (
+                          <a
+                            href={a.moodleCourseUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-700 hover:underline"
+                          >
+                            <Link2 className="w-3 h-3" />
+                            <span>Abrir salón en Moodle</span>
+                          </a>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAsgEditingId(a.id);
+                            setAsgTeacherUid(a.teacherUid);
+                            setAsgProgramId(a.programId);
+                            setAsgGroup(a.groupName);
+                            setAsgSemester(a.semester);
+                            setAsgCampus(a.campus);
+                            setAsgDays(a.scheduleDays);
+                            setAsgWeeklyCount(a.expectedWeeklyClasses);
+                            setAsgMoodleName(a.moodleCourseName);
+                            setAsgMoodleUrl(a.moodleCourseUrl);
+                          }}
+                          className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmDelete({
+                              kind: 'assignment',
+                              id: a.id,
+                              label: `${a.groupName} · ${a.subject}`,
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* ADMIN VIEW 4: REVISIONES Y DICTAMEN MANUAL                        */}
+      {/* ================================================================= */}
+      {isAdmin && adminViewMode === 'admin' && adminTab === 'reviews' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'todas', label: 'Todas' },
+                { id: 'planeaciones', label: 'Planeaciones' },
+                { id: 'clases', label: 'Clases diarias' },
+                { id: 'pendientes', label: 'Pendientes de análisis' },
+                { id: 'no_cumple', label: 'No cumple (<65%)' },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setReviewFilter(f.id)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                  reviewFilter === f.id
+                    ? 'bg-[#0B243E] text-white border-[#0B243E]'
+                    : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {reviewItems.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              No hay entregas para este filtro.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {reviewItems.map((item) => {
+                const effScore = getEffectiveScore(item.data);
+                const effVerdict = getEffectiveVerdict(item.data);
+                const vMeta = getVerdictMeta(effVerdict);
+                const isOpen = expandedReviewId === item.id;
+                const isBusy = analyzingId === item.id;
+                const draft = adminDrafts[item.id] || {
+                  status: item.data.status,
+                  scoreText:
+                    item.data.adminScoreOverride >= 0 ? String(item.data.adminScoreOverride) : '',
+                  comment: item.data.adminComment,
+                };
+
+                return (
+                  <div
+                    key={item.id}
+                    className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
+                  >
+                    <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedReviewId(isOpen ? null : item.id)}
+                        className="flex items-start gap-2.5 text-left min-w-0 cursor-pointer"
+                      >
+                        {isOpen ? (
+                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-slate-400 shrink-0 mt-1" />
+                        )}
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded ${
+                                item.kind === 'planning'
+                                  ? 'bg-indigo-50 text-indigo-800'
+                                  : 'bg-sky-50 text-sky-800'
+                              }`}
+                            >
+                              {item.kind === 'planning'
+                                ? `Planeación ${PERIOD_LABELS[item.data.periodType]}`
+                                : `Clase ${formatDateEs(item.data.classDate)}`}
+                            </span>
+                            <span className="text-sm font-bold text-slate-900">
+                              {item.kind === 'planning' ? item.data.periodLabel : item.data.title}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600">
+                            {item.data.teacherName} · {item.data.groupName} · {item.data.subject} ·{' '}
+                            {item.data.submittedOnTime ? 'A tiempo' : 'Con retraso'}
+                          </p>
+                        </div>
+                      </button>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${vMeta.badgeClass}`}
+                        >
+                          <span className={`w-2 h-2 rounded-full ${vMeta.dotClass}`} />
+                          {effScore >= 0 ? `${effScore}% · ${vMeta.shortLabel}` : 'Pendiente'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            item.kind === 'planning'
+                              ? runPlanningAnalysis(item.data)
+                              : runClassAnalysis(item.data)
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5" />
+                          )}
+                          <span>{item.data.aiScore >= 0 ? 'Reanalizar' : 'Analizar con IA'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setConfirmDelete({
+                              kind: item.kind,
+                              id: item.data.id,
+                              label:
+                                item.kind === 'planning' ? item.data.periodLabel : item.data.title,
+                            })
+                          }
+                          className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {isOpen && (
+                      <div className="border-t border-slate-100 bg-slate-50/70 p-4 space-y-4">
+                        {item.data.aiSummary ? (
+                          <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                            <p className="text-xs font-bold text-slate-800">
+                              Dictamen automático ({item.data.aiScore}%)
+                            </p>
+                            <p className="text-xs text-slate-700 leading-relaxed">
+                              {item.data.aiSummary}
+                            </p>
+                            <div className="flex flex-wrap gap-3 text-[11px] font-semibold">
+                              <span className={item.data.aiHasExercises ? 'text-emerald-700' : 'text-rose-700'}>
+                                {item.data.aiHasExercises ? '✓ Incluye ejercicios' : '✕ Sin ejercicios detectados'}
+                              </span>
+                              <span className={item.data.aiHasActivities ? 'text-emerald-700' : 'text-rose-700'}>
+                                {item.data.aiHasActivities ? '✓ Incluye actividades' : '✕ Sin actividades detectadas'}
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                              <div className="rounded-lg bg-emerald-50/70 border border-emerald-200 p-3">
+                                <p className="font-bold text-emerald-900 mb-1">
+                                  Temas cubiertos (
+                                  {item.kind === 'planning'
+                                    ? item.data.aiCoveredTopics.length
+                                    : item.data.aiMatchedTopics.length}
+                                  )
+                                </p>
+                                <ul className="list-disc pl-4 space-y-0.5 text-emerald-900 text-[11px]">
+                                  {(item.kind === 'planning'
+                                    ? item.data.aiCoveredTopics
+                                    : item.data.aiMatchedTopics
+                                  ).map((t, i) => (
+                                    <li key={i}>{t}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                              <div className="rounded-lg bg-rose-50/70 border border-rose-200 p-3">
+                                <p className="font-bold text-rose-900 mb-1">
+                                  Faltantes / pendientes ({item.data.aiMissingTopics.length})
+                                </p>
+                                {item.data.aiMissingTopics.length === 0 ? (
+                                  <p className="text-[11px] text-rose-800">Sin omisiones relevantes.</p>
+                                ) : (
+                                  <ul className="list-disc pl-4 space-y-0.5 text-rose-900 text-[11px]">
+                                    {item.data.aiMissingTopics.map((t, i) => (
+                                      <li key={i}>{t}</li>
+                                    ))}
+                                  </ul>
+                                )}
+                              </div>
+                            </div>
+                            {item.kind === 'planning' && item.data.aiOutOfOrderNotes && (
+                              <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
+                                <strong>Secuencia / observaciones:</strong> {item.data.aiOutOfOrderNotes}
+                              </p>
+                            )}
+                            {item.data.aiRecommendations.length > 0 && (
+                              <div className="text-xs text-slate-700">
+                                <p className="font-bold mb-1">Recomendaciones:</p>
+                                <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                                  {item.data.aiRecommendations.map((rec, i) => (
+                                    <li key={i}>{rec}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="bg-white rounded-xl border border-dashed border-slate-300 p-4 text-xs text-slate-600">
+                            Esta entrega aún no ha sido evaluada. Pulsa <strong>Analizar con IA</strong> arriba para obtener el porcentaje de coincidencia.
+                          </div>
+                        )}
+
+                        {/* Admin Manual Override */}
+                        <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
+                          <p className="text-xs font-bold text-slate-900">Dictamen de Dirección</p>
+                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                            <select
+                              value={draft.status}
+                              onChange={(e) =>
+                                setAdminDrafts((prev) => ({
+                                  ...prev,
+                                  [item.id]: { ...draft, status: e.target.value as AcademicReviewStatus },
+                                }))
+                              }
+                              className="px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+                            >
+                              <option value="enviado">Enviado</option>
+                              <option value="revisado">Revisado</option>
+                              <option value="observaciones">Con observaciones</option>
+                            </select>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={draft.scoreText}
+                              onChange={(e) =>
+                                setAdminDrafts((prev) => ({
+                                  ...prev,
+                                  [item.id]: { ...draft, scoreText: e.target.value },
+                                }))
+                              }
+                              placeholder="% manual (opcional)"
+                              className="px-3 py-2 text-xs rounded-lg border border-slate-300"
+                            />
+                            <input
+                              type="text"
+                              value={draft.comment}
+                              onChange={(e) =>
+                                setAdminDrafts((prev) => ({
+                                  ...prev,
+                                  [item.id]: { ...draft, comment: e.target.value },
+                                }))
+                              }
+                              placeholder="Retroalimentación para el docente…"
+                              className="sm:col-span-2 px-3 py-2 text-xs rounded-lg border border-slate-300"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between">
+                            {item.kind === 'class' &&
+                            item.data.externalPlatformUrl &&
+                            isSafeHttpUrl(item.data.externalPlatformUrl) ? (
+                              <a
+                                href={item.data.externalPlatformUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-sky-700 hover:underline"
+                              >
+                                <ExternalLink className="w-3.5 h-3.5" />
+                                <span>Abrir en Moodle</span>
+                              </a>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">
+                                Archivo: {item.data.sourceFileName}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleSaveAdminReview(item)}
+                              className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              Guardar dictamen
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* ADMIN VIEW 5: VISTA ALUMNO (REPASO) — Opción A vs Opción B Moodle */}
+      {/* ================================================================= */}
+      {isAdmin && adminViewMode === 'admin' && adminTab === 'student' && (
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Comparativa de entrega al alumno (Vista previa interna)
+              </h3>
+              <p className="text-xs text-slate-500">
+                Prueba aquí las dos opciones: un portal integrado de repaso o seguir dirigiendo al alumno a Moodle (prepasaltillo.com.mx).
+              </p>
+            </div>
+            <div className="inline-flex rounded-lg bg-slate-100 p-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setStudentOption('portal')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
+                  studentOption === 'portal'
+                    ? 'bg-[#0B243E] text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Opción A: Portal Integrado
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudentOption('moodle')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
+                  studentOption === 'moodle'
+                    ? 'bg-[#0B243E] text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Opción B: Enlaces a Moodle
+              </button>
+            </div>
+          </div>
+
+          {studentOption === 'portal' ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Mis Cursos Sidebar (Moodle-inspired card picker) */}
+              <div className="lg:col-span-4 space-y-2.5">
+                <p className="text-xs font-bold text-slate-700 uppercase tracking-wide px-1">
+                  Mis cursos ({assignments.length})
+                </p>
+                {assignments.length === 0 ? (
+                  <div className="bg-white rounded-xl border border-slate-200 p-6 text-xs text-slate-500">
+                    Crea asignaciones en <strong>Maestros y Grupos</strong> para previsualizar el aula.
+                  </div>
+                ) : (
+                  assignments.map((a) => {
+                    const count = publishedClasses.filter((c) => c.assignmentId === a.id).length;
+                    const active = selectedStudentAsg?.id === a.id;
+                    return (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() => setSelectedStudentCourseId(a.id)}
+                        className={`w-full text-left rounded-xl border p-3.5 transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#0B243E] text-white border-[#0B243E] shadow-sm'
+                            : 'bg-white text-slate-900 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <p className="text-[10px] font-bold uppercase opacity-75">
+                          CLASES EN LÍNEA · {a.groupName}
+                        </p>
+                        <p className="text-sm font-bold leading-snug mt-0.5">
+                          {a.moodleCourseName || `${a.subject} — ${a.teacherName}`}
+                        </p>
+                        <p className="text-[11px] opacity-80 mt-1">
+                          {count} clase(s) listas para repaso
+                        </p>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Classroom TEMAS DE CLASE grouped by Block / Week */}
+              <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                {selectedStudentAsg ? (
+                  <>
+                    <div className="bg-sky-700 text-white px-5 py-4 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[11px] text-sky-100">
+                          Área personal / Mis cursos / {selectedStudentAsg.groupName} / TEMAS DE CLASE
+                        </p>
+                        <h4 className="text-base font-bold mt-0.5">
+                          {selectedStudentAsg.moodleCourseName ||
+                            `${selectedStudentAsg.subject} · ${selectedStudentAsg.teacherName}`}
+                        </h4>
+                      </div>
+                      {selectedStudentAsg.moodleCourseUrl &&
+                        isSafeHttpUrl(selectedStudentAsg.moodleCourseUrl) && (
+                          <a
+                            href={selectedStudentAsg.moodleCourseUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold text-white"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            <span>Ver en Moodle</span>
+                          </a>
+                        )}
+                    </div>
+
+                    <div className="p-5 space-y-5">
+                      {Object.keys(groupedByBlock).length === 0 ? (
+                        <div className="rounded-xl bg-sky-50 border border-sky-200 p-5 text-xs text-sky-900">
+                          En esta sección el alumno encontrará los apuntes y clases diarias que el docente suba para repasar a cualquier hora.
+                        </div>
+                      ) : (
+                        Object.entries(groupedByBlock).map(([blockLabel, clsList]) => (
+                          <div key={blockLabel} className="space-y-2">
+                            <h5 className="text-xs font-bold text-slate-900 uppercase border-b border-slate-200 pb-1.5">
+                              {blockLabel}
+                            </h5>
+                            <div className="space-y-2">
+                              {clsList.map((cls) => (
+                                <div
+                                  key={cls.id}
+                                  className="rounded-xl border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 hover:bg-slate-50"
+                                >
+                                  <div className="flex items-start gap-2.5 min-w-0">
+                                    <FileText className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-bold text-slate-900 truncate">
+                                        {cls.title}
+                                      </p>
+                                      <p className="text-[11px] text-slate-500">
+                                        {formatDateEs(cls.classDate)} · {cls.fileType.toUpperCase()} ·{' '}
+                                        {cls.sourceFileName}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {cls.extractedText && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setReadingClass(cls)}
+                                        className="px-3 py-1 rounded-lg bg-[#0B243E] text-white text-[11px] font-semibold cursor-pointer"
+                                      >
+                                        Repasar apuntes
+                                      </button>
+                                    )}
+                                    {cls.externalPlatformUrl && isSafeHttpUrl(cls.externalPlatformUrl) && (
+                                      <a
+                                        href={cls.externalPlatformUrl}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50 text-sky-900 text-[11px] font-semibold"
+                                      >
+                                        Moodle
+                                      </a>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <div className="p-10 text-center text-xs text-slate-500">
+                    Selecciona un curso para ver sus temas de clase.
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h4 className="text-sm font-bold text-slate-900">
+                    Salones vinculados en Moodle (prepasaltillo.com.mx)
+                  </h4>
+                  <p className="text-xs text-slate-500">
+                    Los alumnos siguen entrando a Moodle normalmente; Control Académico valida que cada semana/día coincida con la planeación y el programa oficial.
+                  </p>
+                </div>
+                <a
+                  href={MOODLE_BASE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-semibold"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Abrir Área Personal Moodle</span>
+                </a>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {assignments.map((a) => {
+                  const url =
+                    a.moodleCourseUrl && isSafeHttpUrl(a.moodleCourseUrl)
+                      ? a.moodleCourseUrl
+                      : MOODLE_BASE_URL;
+                  return (
+                    <div key={a.id} className="rounded-xl border border-slate-200 p-4 space-y-2">
+                      <p className="text-[10px] font-bold uppercase text-sky-700">
+                        {campusName(a.campus)} · {a.groupName}
+                      </p>
+                      <p className="text-sm font-bold text-slate-900">
+                        {a.moodleCourseName || `${a.subject} — ${a.teacherName}`}
+                      </p>
+                      <p className="text-xs text-slate-500">{a.teacherName}</p>
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline pt-1"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>{a.moodleCourseUrl ? 'Ir directo al curso' : 'Abrir Moodle'}</span>
+                      </a>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* DOCENTE VIEW 1: MIS MATERIAS Y PROGRAMAS                          */}
+      {/* ================================================================= */}
+      {(!isAdmin || adminViewMode === 'teacher') && teacherTab === 'courses' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {assignments.length === 0 ? (
+            <div className="md:col-span-2 bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
+              Aún no tienes grupos ni materias asignadas. Solicita a Dirección que vincule tus grupos.
+            </div>
+          ) : (
+            assignments.map((a) => {
+              const prog = programMap.get(a.programId);
+              const myPlans = plannings.filter((p) => p.assignmentId === a.id).length;
+              const myCls = classes.filter((c) => c.assignmentId === a.id).length;
+              return (
+                <div
+                  key={a.id}
+                  className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase text-sky-700">
+                        {campusName(a.campus)} · Grupo {a.groupName}
+                      </p>
+                      <h3 className="text-base font-bold text-slate-900">{a.subject}</h3>
+                      {a.moodleCourseName && (
+                        <p className="text-[11px] text-slate-500">Moodle: {a.moodleCourseName}</p>
+                      )}
+                    </div>
+                    <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">
+                      {a.expectedWeeklyClasses}/sem
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    Días: {a.scheduleDays.join(', ')} · {myPlans} planeación(es) · {myCls} clase(s)
+                  </p>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {prog && (
+                      <button
+                        type="button"
+                        onClick={() => setReadingProgram(prog)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B243E] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                        <span>Leer Programa Oficial</span>
+                      </button>
+                    )}
+                    {a.moodleCourseUrl && isSafeHttpUrl(a.moodleCourseUrl) && (
+                      <a
+                        href={a.moodleCourseUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-sky-900 text-xs font-semibold"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Mi curso Moodle</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* UPLOAD VIEW: SUBIR PLANEACIÓN (Admin y Docente)                   */}
+      {/* ================================================================= */}
+      {(((!isAdmin || adminViewMode === 'teacher') && teacherTab === 'planning') || (isAdmin && adminViewMode === 'admin' && adminTab === 'upload_planning')) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <form
+            onSubmit={handleSubmitPlanning}
+            className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5 h-fit"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                {plEditingId ? 'Corregir y volver a subir Planeación' : 'Subir Planeación'}
+              </h3>
+              {plEditingId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlEditingId(null);
+                    setPlPeriodLabel('');
+                    setPlText('');
+                    setPlSourceName('');
+                    setPlFileType('manual');
+                  }}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-slate-500">
+              Al guardar, el sistema compara automáticamente tu planeación contra el <strong>programa de estudios</strong> y los <strong>tiempos destinados</strong>, indicando el porcentaje de coincidencia y si debes corregirla.
+            </p>
+
+            <select
+              required
+              value={plAssignmentId}
+              onChange={(e) => setPlAssignmentId(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+            >
+              <option value="">Selecciona materia y grupo…</option>
+              {assignments.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.groupName} · {a.subject}
+                </option>
+              ))}
+            </select>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <select
+                value={plPeriodType}
+                onChange={(e) => setPlPeriodType(e.target.value as AcademicPeriodType)}
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+              >
+                <option value="diaria">Diaria</option>
+                <option value="semanal">Semanal</option>
+                <option value="mensual">Mensual</option>
+                <option value="semestral">Semestral</option>
+              </select>
+              <input
+                type="text"
+                value={plPeriodLabel}
+                onChange={(e) => setPlPeriodLabel(e.target.value)}
+                placeholder="Ej. Bloque 1 · Semana 2"
+                className="px-3 py-2 text-xs rounded-lg border border-slate-300"
+              />
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Del</label>
+                <input
+                  type="date"
+                  required
+                  value={plDateFrom}
+                  onChange={(e) => setPlDateFrom(e.target.value)}
+                  className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">Al</label>
+                <input
+                  type="date"
+                  required
+                  value={plDateTo}
+                  onChange={(e) => setPlDateTo(e.target.value)}
+                  className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                  Fecha límite acordada (opcional)
+                </label>
+                <input
+                  type="date"
+                  value={plDueDate}
+                  onChange={(e) => setPlDueDate(e.target.value)}
+                  className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center">
+              <input
+                ref={plFileRef}
+                type="file"
+                accept=".docx,.pdf,.txt,.md"
+                onChange={(e) => void handlePlanningFile(e.target.files?.[0])}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => plFileRef.current?.click()}
+                disabled={plExtracting}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                {plExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                <span>{plExtracting ? 'Leyendo archivo…' : 'Adjuntar Word (.docx) o PDF'}</span>
+              </button>
+              {plSourceName && (
+                <p className="text-[11px] text-slate-600 mt-1">{plSourceName}</p>
+              )}
+            </div>
+
+            <textarea
+              rows={5}
+              value={plText}
+              onChange={(e) => setPlText(e.target.value)}
+              placeholder="Texto extraído o escribe/pega tu planeación con temas, fechas, ejercicios y actividades…"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+            />
+
+            <button
+              type="submit"
+              disabled={plBusy}
+              className="w-full py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
+            >
+              {plBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              <span>
+                {plBusy
+                  ? 'Evaluando programa y tiempos…'
+                  : plEditingId
+                  ? 'Reenviar corrección y evaluar'
+                  : 'Enviar y comparar vs Programa'}
+              </span>
+            </button>
+
+            {lastPlanningFeedback && (
+              <div
+                className={`rounded-xl border p-3.5 text-xs space-y-2 ${
+                  lastPlanningFeedback.warning
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                }`}
+              >
+                {lastPlanningFeedback.score >= 0 && (
+                  <div className="flex items-center justify-between font-bold">
+                    <span>Coincidencia: {lastPlanningFeedback.score}%</span>
+                    {lastPlanningFeedback.score < 85 && (
+                      <span className="text-rose-700">
+                        Falta: {100 - lastPlanningFeedback.score}%
+                      </span>
+                    )}
+                  </div>
+                )}
+                {lastPlanningFeedback.warning && (
+                  <p className="font-bold text-rose-800">{lastPlanningFeedback.warning}</p>
+                )}
+                <p>{lastPlanningFeedback.summary}</p>
+                {lastPlanningFeedback.timeNotes && (
+                  <p className="text-[11px]">
+                    <strong>Tiempos / secuencia:</strong> {lastPlanningFeedback.timeNotes}
+                  </p>
+                )}
+                {lastPlanningFeedback.missingTopics.length > 0 && (
+                  <ul className="list-disc pl-4 text-[11px] space-y-0.5">
+                    {lastPlanningFeedback.missingTopics.slice(0, 5).map((t, i) => (
+                      <li key={i}>{t}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </form>
+
+          <div className="lg:col-span-7 space-y-3">
+            <h3 className="text-sm font-bold text-slate-900">
+              Mis planeaciones enviadas ({plannings.length})
+            </h3>
+            {plannings.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                Aún no has subido planeaciones.
+              </div>
+            ) : (
+              plannings.map((p) => {
+                const score = getEffectiveScore(p);
+                const vMeta = getVerdictMeta(getEffectiveVerdict(p));
+                const warning = buildComplianceWarning('planning', score);
+                return (
+                  <div key={p.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold text-slate-900">
+                          {p.periodLabel} · {PERIOD_LABELS[p.periodType]}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          {p.groupName} · {p.subject} · {formatDateEs(p.dateFrom)} al {formatDateEs(p.dateTo)}
+                        </p>
+                      </div>
+                      <span className={`px-2.5 py-1 rounded-full border text-[11px] font-bold ${vMeta.badgeClass}`}>
+                        {score >= 0 ? `${score}% · ${vMeta.shortLabel}` : 'Pendiente'}
+                      </span>
+                    </div>
+
+                    {warning && (
+                      <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="font-semibold">{warning}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPlEditingId(p.id);
+                            setPlAssignmentId(p.assignmentId);
+                            setPlPeriodType(p.periodType);
+                            setPlPeriodLabel(p.periodLabel);
+                            setPlDateFrom(p.dateFrom);
+                            setPlDateTo(p.dateTo);
+                            setPlDueDate(p.dueDate);
+                            setPlSourceName(p.sourceFileName);
+                            setPlFileType(p.fileType);
+                            setPlText(p.extractedText);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="shrink-0 px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          Corregir y volver a subir
+                        </button>
+                      </div>
+                    )}
+
+                    {p.aiSummary && <p className="text-xs text-slate-700">{p.aiSummary}</p>}
+                    {p.aiOutOfOrderNotes && (
+                      <p className="text-[11px] bg-slate-50 border border-slate-200 rounded-lg p-2 text-slate-700">
+                        <strong>Tiempos y secuencia:</strong> {p.aiOutOfOrderNotes}
+                      </p>
+                    )}
+                    {p.aiMissingTopics.length > 0 && (
+                      <div className="text-[11px] text-rose-800">
+                        <strong>Faltantes:</strong> {p.aiMissingTopics.join(' · ')}
+                      </div>
+                    )}
+                    {p.adminComment && (
+                      <p className="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-900">
+                        <strong>Dirección:</strong> {p.adminComment}
+                      </p>
+                    )}
+                    {!warning && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPlEditingId(p.id);
+                            setPlAssignmentId(p.assignmentId);
+                            setPlPeriodType(p.periodType);
+                            setPlPeriodLabel(p.periodLabel);
+                            setPlDateFrom(p.dateFrom);
+                            setPlDateTo(p.dateTo);
+                            setPlDueDate(p.dueDate);
+                            setPlSourceName(p.sourceFileName);
+                            setPlFileType(p.fileType);
+                            setPlText(p.extractedText);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="text-[11px] font-semibold text-sky-700 hover:underline cursor-pointer"
+                        >
+                          Actualizar / volver a subir
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* UPLOAD VIEW: SUBIR CLASE DIARIA (+ enlace Moodle, Admin y Docente)*/}
+      {/* ================================================================= */}
+      {(((!isAdmin || adminViewMode === 'teacher') && teacherTab === 'classes') || (isAdmin && adminViewMode === 'admin' && adminTab === 'upload_class')) && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <form
+            onSubmit={handleSubmitClass}
+            className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5 h-fit"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                {clEditingId ? 'Corregir y volver a subir Clase Diaria' : 'Subir Clase Diaria'}
+              </h3>
+              {clEditingId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClEditingId(null);
+                    setClTitle('');
+                    setClText('');
+                    setClSourceName('');
+                    setClFileType('manual');
+                  }}
+                  className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+              )}
+            </div>
+            <p className="text-xs text-slate-500">
+              Se compara automáticamente contra tu planeación vinculada indicando el porcentaje de coincidencia y si faltan puntos por cubrir.
+            </p>
+
+            <select
+              required
+              value={clAssignmentId}
+              onChange={(e) => setClAssignmentId(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+            >
+              <option value="">Selecciona materia y grupo…</option>
+              {assignments.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.groupName} · {a.subject}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={clPlanningId}
+              onChange={(e) => setClPlanningId(e.target.value)}
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+            >
+              <option value="">Sin planeación vinculada</option>
+              {plannings
+                .filter((p) => p.assignmentId === clAssignmentId)
+                .map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.periodLabel} ({formatDateEs(p.dateFrom)}–{formatDateEs(p.dateTo)})
+                  </option>
+                ))}
+            </select>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                  Fecha de clase
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={clDate}
+                  onChange={(e) => setClDate(e.target.value)}
+                  className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-semibold text-slate-500 mb-0.5">
+                  Bloque / Semana
+                </label>
+                <input
+                  type="text"
+                  value={clWeekLabel}
+                  onChange={(e) => setClWeekLabel(e.target.value)}
+                  placeholder="Ej. Bloque 1 · Semana 2"
+                  className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300"
+                />
+              </div>
+            </div>
+
+            <input
+              type="text"
+              required
+              value={clTitle}
+              onChange={(e) => setClTitle(e.target.value)}
+              placeholder="Título o tema de la clase"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+            />
+
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center">
+              <input
+                ref={clFileRef}
+                type="file"
+                accept=".docx,.pdf,.txt,.md"
+                onChange={(e) => void handleClassFile(e.target.files?.[0])}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => clFileRef.current?.click()}
+                disabled={clExtracting}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+              >
+                {clExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                <span>{clExtracting ? 'Leyendo archivo…' : 'Adjuntar Word (.docx) o PDF'}</span>
+              </button>
+              {clSourceName && <p className="text-[11px] text-slate-600 mt-1">{clSourceName}</p>}
+            </div>
+
+            <textarea
+              rows={5}
+              value={clText}
+              onChange={(e) => setClText(e.target.value)}
+              placeholder="Contenido de la clase, ejemplos, ejercicios y actividades…"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+            />
+
+            <input
+              type="url"
+              value={clExternalUrl}
+              onChange={(e) => setClExternalUrl(e.target.value)}
+              placeholder="Enlace en Moodle (ej. https://prepasaltillo.com.mx/course/view.php?id=720)"
+              className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+            />
+
+            <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={clPublishStudent}
+                onChange={(e) => setClPublishStudent(e.target.checked)}
+                className="rounded border-slate-300"
+              />
+              <span>Incluir en Vista Alumno (Repaso)</span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={clBusy}
+              className="w-full py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
+            >
+              {clBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+              <span>
+                {clBusy
+                  ? 'Guardando y comparando…'
+                  : clEditingId
+                  ? 'Reenviar corrección y evaluar'
+                  : 'Enviar y comparar vs Planeación'}
+              </span>
+            </button>
+
+            {lastClassFeedback && (
+              <div
+                className={`rounded-xl border p-3.5 text-xs space-y-2 ${
+                  lastClassFeedback.warning
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                }`}
+              >
+                {lastClassFeedback.score >= 0 && (
+                  <div className="flex items-center justify-between font-bold">
+                    <span>Coincidencia: {lastClassFeedback.score}%</span>
+                    {lastClassFeedback.score < 85 && (
+                      <span className="text-rose-700">
+                        Falta: {100 - lastClassFeedback.score}%
+                      </span>
+                    )}
+                  </div>
+                )}
+                {lastClassFeedback.warning && (
+                  <p className="font-bold text-rose-800">{lastClassFeedback.warning}</p>
+                )}
+                <p>{lastClassFeedback.summary}</p>
+                {lastClassFeedback.missingTopics.length > 0 && (
+                  <ul className="list-disc pl-4 text-[11px] space-y-0.5">
+                    {lastClassFeedback.missingTopics.slice(0, 5).map((t, i) => (
+                      <li key={i}>{t}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </form>
+
+          <div className="lg:col-span-7 space-y-3">
+            <h3 className="text-sm font-bold text-slate-900">
+              Mis clases diarias ({classes.length})
+            </h3>
+            {classes.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-500">
+                Aún no has registrado clases diarias.
+              </div>
+            ) : (
+              classes.map((c) => {
+                const score = getEffectiveScore(c);
+                const vMeta = getVerdictMeta(getEffectiveVerdict(c));
+                const warning = buildComplianceWarning('class', score);
+                return (
+                  <div key={c.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold text-slate-900">{c.title}</p>
+                        <p className="text-xs text-slate-500">
+                          {formatDateEs(c.classDate)} · {c.groupName} · {c.subject}
+                          {c.weekLabel ? ` · ${c.weekLabel}` : ''}
+                        </p>
+                      </div>
+                      <span className={`px-2.5 py-1 rounded-full border text-[11px] font-bold ${vMeta.badgeClass}`}>
+                        {score >= 0 ? `${score}% · ${vMeta.shortLabel}` : 'Pendiente'}
+                      </span>
+                    </div>
+
+                    {warning && (
+                      <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="font-semibold">{warning}</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClEditingId(c.id);
+                            setClAssignmentId(c.assignmentId);
+                            setClPlanningId(c.planningId);
+                            setClDate(c.classDate);
+                            setClWeekLabel(c.weekLabel);
+                            setClTitle(c.title);
+                            setClSourceName(c.sourceFileName);
+                            setClFileType(c.fileType);
+                            setClText(c.extractedText);
+                            setClExternalUrl(c.externalPlatformUrl);
+                            setClPublishStudent(c.publishToStudentView);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="shrink-0 px-3 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-[11px] font-bold cursor-pointer"
+                        >
+                          Corregir y volver a subir
+                        </button>
+                      </div>
+                    )}
+
+                    {c.aiSummary && <p className="text-xs text-slate-700">{c.aiSummary}</p>}
+                    {c.aiMissingTopics.length > 0 && (
+                      <div className="text-[11px] text-rose-800">
+                        <strong>Puntos faltantes:</strong> {c.aiMissingTopics.join(' · ')}
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-3 text-[11px]">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className={c.submittedOnTime ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
+                          <Clock className="w-3 h-3 inline mr-1" />
+                          {c.submittedOnTime ? 'Entregada a tiempo' : 'Entregada con retraso'}
+                        </span>
+                        {c.externalPlatformUrl && isSafeHttpUrl(c.externalPlatformUrl) && (
+                          <a
+                            href={c.externalPlatformUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sky-700 font-semibold hover:underline"
+                          >
+                            <ExternalLink className="w-3 h-3 inline mr-1" />
+                            Moodle
+                          </a>
+                        )}
+                      </div>
+                      {!warning && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClEditingId(c.id);
+                            setClAssignmentId(c.assignmentId);
+                            setClPlanningId(c.planningId);
+                            setClDate(c.classDate);
+                            setClWeekLabel(c.weekLabel);
+                            setClTitle(c.title);
+                            setClSourceName(c.sourceFileName);
+                            setClFileType(c.fileType);
+                            setClText(c.extractedText);
+                            setClExternalUrl(c.externalPlatformUrl);
+                            setClPublishStudent(c.publishToStudentView);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="font-semibold text-sky-700 hover:underline cursor-pointer"
+                        >
+                          Actualizar / volver a subir
+                        </button>
+                      )}
+                    </div>
+                    {c.adminComment && (
+                      <p className="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-900">
+                        <strong>Dirección:</strong> {c.adminComment}
+                      </p>
+                    )}
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* MODALS: Program Reader / Class Reader / Delete Confirm            */}
+      {/* ================================================================= */}
+
+      {readingProgram && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-xl overflow-hidden">
+            <div className="bg-[#0B243E] text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div>
+                <h4 className="text-sm font-bold">{readingProgram.title}</h4>
+                <p className="text-xs text-sky-200">
+                  {readingProgram.subject} · {readingProgram.semester}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReadingProgram(null)}
+                className="p-1 rounded hover:bg-white/15 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-4">
+              {readingProgram.topicsSummary.length > 0 && (
+                <div>
+                  <p className="text-xs font-bold text-slate-800 mb-2">
+                    Temas / Progresiones clave ({readingProgram.topicsSummary.length})
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {readingProgram.topicsSummary.map((t, i) => (
+                      <span
+                        key={i}
+                        className="text-[11px] px-2.5 py-1 rounded-md bg-sky-50 border border-sky-200 text-sky-900"
+                      >
+                        {t}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div>
+                <p className="text-xs font-bold text-slate-800 mb-2">Texto completo</p>
+                <pre className="whitespace-pre-wrap text-xs text-slate-700 font-sans bg-slate-50 p-4 rounded-xl border border-slate-200 leading-relaxed">
+                  {readingProgram.extractedText}
+                </pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {readingClass && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-xl overflow-hidden">
+            <div className="bg-sky-700 text-white px-5 py-4 flex items-center justify-between gap-3">
+              <div>
+                <p className="text-[11px] text-sky-100">
+                  {readingClass.subject} · {readingClass.groupName} · {formatDateEs(readingClass.classDate)}
+                </p>
+                <h4 className="text-sm font-bold">{readingClass.title}</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setReadingClass(null)}
+                className="p-1 rounded hover:bg-white/15 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto space-y-4">
+              <pre className="whitespace-pre-wrap text-sm text-slate-800 font-sans leading-relaxed bg-slate-50 p-4 rounded-xl border border-slate-200">
+                {readingClass.extractedText}
+              </pre>
+              {readingClass.externalPlatformUrl && isSafeHttpUrl(readingClass.externalPlatformUrl) && (
+                <a
+                  href={readingClass.externalPlatformUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-700 hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  <span>Abrir material complementario en Moodle</span>
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
+            <h4 className="text-sm font-bold text-slate-900">Confirmar eliminación</h4>
+            <p className="text-xs text-slate-600">
+              ¿Deseas eliminar <strong>{confirmDelete.label}</strong>? Esta acción no se puede deshacer.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="px-3.5 py-2 rounded-lg bg-rose-700 hover:bg-rose-600 text-xs font-semibold text-white cursor-pointer"
+              >
+                Eliminar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

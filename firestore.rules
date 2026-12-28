@@ -57,6 +57,40 @@ service cloud.firestore {
       );
     }
 
+    function isActiveDocente() {
+      return hasUserDoc() &&
+        userDocData().active == true &&
+        userDocData().role == 'docente';
+    }
+
+    function isAcademicUser() {
+      return isAdmin() || isActiveDocente();
+    }
+
+    function hasStaffPermDoc() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/staffPermissions/$(request.auth.uid));
+    }
+
+    function staffPermData() {
+      return get(/databases/$(database)/documents/staffPermissions/$(request.auth.uid)).data;
+    }
+
+    function hasModuleAccess(moduleId) {
+      return isAdmin() || (
+        hasStaffPermDoc() &&
+        staffPermData().active == true &&
+        moduleId in staffPermData().allowedModules
+      );
+    }
+
+    function canAccessModuleCampus(moduleId, plantel) {
+      return isAdmin() || (
+        hasModuleAccess(moduleId) &&
+        (staffPermData().campus == 'ambos' || staffPermData().campus == plantel)
+      );
+    }
+
     function canAccessCampus(plantel) {
       return isAdmin() || (
         isActiveStaff() && (
@@ -92,7 +126,7 @@ service cloud.firestore {
         data.username.size() >= 3 && data.username.size() <= 40 &&
         data.username.matches('^[a-zA-Z0-9._\\-]+$') &&
         data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
-        data.role in ['admin', 'secretaria', 'asesor', 'pendiente'] &&
+        data.role in ['admin', 'secretaria', 'asesor', 'docente', 'pendiente'] &&
         data.campus in ['saltillo', 'ramos-arizpe', 'ambos'] &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 160 &&
         data.phoneRaw is string && data.phoneRaw.size() <= 15 &&
@@ -661,6 +695,268 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidLeaseContract(data, docId) {
+      return data.keys().hasAll([
+          'id', 'label', 'propertyType', 'status', 'landlordName', 'tenantName',
+          'propertyAddress', 'city', 'monthlyRent', 'startDate', 'endDate',
+          'hasFechaCierta', 'payloadJson', 'updatedByUid', 'updatedByName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'label', 'propertyType', 'status', 'landlordName', 'tenantName',
+          'propertyAddress', 'city', 'monthlyRent', 'startDate', 'endDate',
+          'hasFechaCierta', 'payloadJson', 'updatedByUid', 'updatedByName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == docId &&
+        data.label is string && data.label.size() >= 2 && data.label.size() <= 180 &&
+        data.propertyType in ['casa_habitacion', 'local_comercial'] &&
+        data.status in ['borrador', 'vigente', 'por_vencer', 'terminado', 'rescindido'] &&
+        data.landlordName is string && data.landlordName.size() <= 160 &&
+        data.tenantName is string && data.tenantName.size() <= 160 &&
+        data.propertyAddress is string && data.propertyAddress.size() <= 300 &&
+        data.city is string && data.city.size() <= 120 &&
+        (data.monthlyRent is int || data.monthlyRent is float) &&
+        data.monthlyRent >= 0 && data.monthlyRent <= 100000000 &&
+        data.startDate is string && data.startDate.size() <= 10 &&
+        data.endDate is string && data.endDate.size() <= 10 &&
+        data.hasFechaCierta is bool &&
+        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 600000 &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStaffPermissions(data, docUid) {
+      return data.keys().hasAll([
+          'uid', 'active', 'campus', 'allowedModules', 'notes',
+          'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'active', 'campus', 'allowedModules', 'notes',
+          'updatedByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == docUid &&
+        isValidId(data.uid) &&
+        data.active is bool &&
+        data.campus in ['saltillo', 'ramos-arizpe', 'ambos'] &&
+        data.allowedModules is list && data.allowedModules.size() <= 20 &&
+        data.notes is string && data.notes.size() <= 240 &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSchoolContract(data, docId) {
+      return data.keys().hasAll([
+          'id', 'label', 'campus', 'contractType', 'status', 'partyName',
+          'positionOrService', 'monthlyAmount', 'startDate', 'endDate',
+          'payloadJson', 'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'label', 'campus', 'contractType', 'status', 'partyName',
+          'positionOrService', 'monthlyAmount', 'startDate', 'endDate',
+          'payloadJson', 'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == docId &&
+        data.label is string && data.label.size() >= 2 && data.label.size() <= 180 &&
+        data.campus in ['saltillo', 'ramos-arizpe'] &&
+        data.contractType in ['laboral_indeterminado', 'laboral_determinado', 'servicios_profesionales', 'servicios_tecnicos'] &&
+        data.status in ['borrador', 'vigente', 'por_vencer', 'terminado', 'rescindido'] &&
+        data.partyName is string && data.partyName.size() <= 160 &&
+        data.positionOrService is string && data.positionOrService.size() <= 160 &&
+        (data.monthlyAmount is int || data.monthlyAmount is float) &&
+        data.monthlyAmount >= 0 && data.monthlyAmount <= 100000000 &&
+        data.startDate is string && data.startDate.size() <= 10 &&
+        data.endDate is string && data.endDate.size() <= 10 &&
+        data.payloadJson is string && data.payloadJson.size() >= 2 && data.payloadJson.size() <= 600000 &&
+        data.updatedByUid is string && isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicProgram(data, docId) {
+      return data.keys().hasAll([
+          'id', 'title', 'subject', 'semester', 'cycle', 'campus',
+          'sourceFileName', 'fileType', 'extractedText', 'topicsSummary',
+          'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'title', 'subject', 'semester', 'cycle', 'campus',
+          'sourceFileName', 'fileType', 'extractedText', 'topicsSummary',
+          'updatedByUid', 'updatedByName', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 180 &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120 &&
+        data.semester is string && data.semester.size() >= 1 && data.semester.size() <= 60 &&
+        data.cycle is string && data.cycle.size() <= 40 &&
+        data.campus in ['saltillo', 'ramos-arizpe', 'ambos'] &&
+        data.sourceFileName is string && data.sourceFileName.size() <= 200 &&
+        data.fileType in ['docx', 'pdf', 'txt', 'manual'] &&
+        data.extractedText is string && data.extractedText.size() >= 10 && data.extractedText.size() <= 450000 &&
+        data.topicsSummary is list && data.topicsSummary.size() <= 80 &&
+        (data.topicsSummary.size() == 0 || data.topicsSummary[0] is string) &&
+        isValidId(data.updatedByUid) &&
+        data.updatedByName is string && data.updatedByName.size() <= 120 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicAssignment(data, docId) {
+      return data.keys().hasAll([
+          'id', 'teacherUid', 'teacherName', 'teacherEmail', 'programId',
+          'subject', 'groupName', 'semester', 'campus', 'scheduleDays',
+          'expectedWeeklyClasses', 'active', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'teacherUid', 'teacherName', 'teacherEmail', 'programId',
+          'subject', 'groupName', 'semester', 'campus', 'scheduleDays',
+          'expectedWeeklyClasses', 'moodleCourseName', 'moodleCourseUrl',
+          'active', 'createdByUid', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.teacherUid) &&
+        data.teacherName is string && data.teacherName.size() >= 2 && data.teacherName.size() <= 120 &&
+        data.teacherEmail is string && data.teacherEmail.size() <= 160 &&
+        isValidId(data.programId) &&
+        data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 120 &&
+        data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 80 &&
+        data.semester is string && data.semester.size() <= 60 &&
+        data.campus in ['saltillo', 'ramos-arizpe'] &&
+        data.scheduleDays is list && data.scheduleDays.size() <= 7 &&
+        (data.scheduleDays.size() == 0 || data.scheduleDays[0] is string) &&
+        data.expectedWeeklyClasses is int && data.expectedWeeklyClasses >= 1 && data.expectedWeeklyClasses <= 30 &&
+        (!('moodleCourseName' in data) || (data.moodleCourseName is string && data.moodleCourseName.size() <= 160)) &&
+        (!('moodleCourseUrl' in data) || (data.moodleCourseUrl is string && data.moodleCourseUrl.size() <= 400)) &&
+        data.active is bool &&
+        isValidId(data.createdByUid) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicPlanning(data, docId) {
+      return data.keys().hasAll([
+          'id', 'assignmentId', 'programId', 'teacherUid', 'teacherName',
+          'subject', 'groupName', 'campus', 'periodType', 'periodLabel',
+          'dateFrom', 'dateTo', 'dueDate', 'submittedOnTime',
+          'sourceFileName', 'fileType', 'extractedText', 'status',
+          'aiScore', 'aiVerdict', 'aiSummary', 'aiCoveredTopics', 'aiMissingTopics',
+          'aiOutOfOrderNotes', 'aiHasExercises', 'aiHasActivities',
+          'aiRecommendations', 'aiAnalyzedAt', 'adminScoreOverride', 'adminComment',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'assignmentId', 'programId', 'teacherUid', 'teacherName',
+          'subject', 'groupName', 'campus', 'periodType', 'periodLabel',
+          'dateFrom', 'dateTo', 'dueDate', 'submittedOnTime',
+          'sourceFileName', 'fileType', 'extractedText', 'status',
+          'aiScore', 'aiVerdict', 'aiSummary', 'aiCoveredTopics', 'aiMissingTopics',
+          'aiOutOfOrderNotes', 'aiHasExercises', 'aiHasActivities',
+          'aiRecommendations', 'aiAnalyzedAt', 'adminScoreOverride', 'adminComment',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.assignmentId) &&
+        isValidId(data.programId) &&
+        isValidId(data.teacherUid) &&
+        data.teacherName is string && data.teacherName.size() <= 120 &&
+        data.subject is string && data.subject.size() <= 120 &&
+        data.groupName is string && data.groupName.size() <= 80 &&
+        data.campus in ['saltillo', 'ramos-arizpe'] &&
+        data.periodType in ['diaria', 'semanal', 'mensual', 'semestral'] &&
+        data.periodLabel is string && data.periodLabel.size() >= 1 && data.periodLabel.size() <= 120 &&
+        data.dateFrom is string && data.dateFrom.size() == 10 && data.dateFrom.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.dateTo is string && data.dateTo.size() == 10 && data.dateTo.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.dueDate is string && data.dueDate.size() <= 10 &&
+        data.submittedOnTime is bool &&
+        data.sourceFileName is string && data.sourceFileName.size() <= 200 &&
+        data.fileType in ['docx', 'pdf', 'txt', 'manual'] &&
+        data.extractedText is string && data.extractedText.size() >= 10 && data.extractedText.size() <= 400000 &&
+        data.status in ['enviado', 'revisado', 'observaciones'] &&
+        data.aiScore is int && data.aiScore >= -1 && data.aiScore <= 100 &&
+        data.aiVerdict in ['pendiente', 'cumple', 'parcial', 'no_cumple'] &&
+        data.aiSummary is string && data.aiSummary.size() <= 2000 &&
+        data.aiCoveredTopics is list && data.aiCoveredTopics.size() <= 60 &&
+        (data.aiCoveredTopics.size() == 0 || data.aiCoveredTopics[0] is string) &&
+        data.aiMissingTopics is list && data.aiMissingTopics.size() <= 60 &&
+        (data.aiMissingTopics.size() == 0 || data.aiMissingTopics[0] is string) &&
+        data.aiOutOfOrderNotes is string && data.aiOutOfOrderNotes.size() <= 1000 &&
+        data.aiHasExercises is bool &&
+        data.aiHasActivities is bool &&
+        data.aiRecommendations is list && data.aiRecommendations.size() <= 20 &&
+        (data.aiRecommendations.size() == 0 || data.aiRecommendations[0] is string) &&
+        data.aiAnalyzedAt is string && data.aiAnalyzedAt.size() <= 40 &&
+        data.adminScoreOverride is int && data.adminScoreOverride >= -1 && data.adminScoreOverride <= 100 &&
+        data.adminComment is string && data.adminComment.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicClass(data, docId) {
+      return data.keys().hasAll([
+          'id', 'assignmentId', 'planningId', 'programId', 'teacherUid',
+          'teacherName', 'subject', 'groupName', 'campus', 'classDate',
+          'weekLabel', 'title', 'sourceFileName', 'fileType', 'extractedText',
+          'externalPlatformUrl', 'publishToStudentView', 'submittedOnTime',
+          'status', 'aiScore', 'aiVerdict', 'aiSummary', 'aiMatchedTopics',
+          'aiMissingTopics', 'aiHasExercises', 'aiHasActivities',
+          'aiRecommendations', 'aiAnalyzedAt', 'adminScoreOverride', 'adminComment',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'assignmentId', 'planningId', 'programId', 'teacherUid',
+          'teacherName', 'subject', 'groupName', 'campus', 'classDate',
+          'weekLabel', 'title', 'sourceFileName', 'fileType', 'extractedText',
+          'externalPlatformUrl', 'publishToStudentView', 'submittedOnTime',
+          'status', 'aiScore', 'aiVerdict', 'aiSummary', 'aiMatchedTopics',
+          'aiMissingTopics', 'aiHasExercises', 'aiHasActivities',
+          'aiRecommendations', 'aiAnalyzedAt', 'adminScoreOverride', 'adminComment',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.assignmentId) &&
+        data.planningId is string && data.planningId.size() <= 128 &&
+        isValidId(data.programId) &&
+        isValidId(data.teacherUid) &&
+        data.teacherName is string && data.teacherName.size() <= 120 &&
+        data.subject is string && data.subject.size() <= 120 &&
+        data.groupName is string && data.groupName.size() <= 80 &&
+        data.campus in ['saltillo', 'ramos-arizpe'] &&
+        data.classDate is string && data.classDate.size() == 10 && data.classDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.weekLabel is string && data.weekLabel.size() <= 80 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 180 &&
+        data.sourceFileName is string && data.sourceFileName.size() <= 200 &&
+        data.fileType in ['docx', 'pdf', 'txt', 'manual', 'link'] &&
+        data.extractedText is string && data.extractedText.size() <= 350000 &&
+        data.externalPlatformUrl is string && data.externalPlatformUrl.size() <= 400 &&
+        data.publishToStudentView is bool &&
+        data.submittedOnTime is bool &&
+        data.status in ['enviado', 'revisado', 'observaciones'] &&
+        data.aiScore is int && data.aiScore >= -1 && data.aiScore <= 100 &&
+        data.aiVerdict in ['pendiente', 'cumple', 'parcial', 'no_cumple'] &&
+        data.aiSummary is string && data.aiSummary.size() <= 2000 &&
+        data.aiMatchedTopics is list && data.aiMatchedTopics.size() <= 60 &&
+        (data.aiMatchedTopics.size() == 0 || data.aiMatchedTopics[0] is string) &&
+        data.aiMissingTopics is list && data.aiMissingTopics.size() <= 60 &&
+        (data.aiMissingTopics.size() == 0 || data.aiMissingTopics[0] is string) &&
+        data.aiHasExercises is bool &&
+        data.aiHasActivities is bool &&
+        data.aiRecommendations is list && data.aiRecommendations.size() <= 20 &&
+        (data.aiRecommendations.size() == 0 || data.aiRecommendations[0] is string) &&
+        data.aiAnalyzedAt is string && data.aiAnalyzedAt.size() <= 40 &&
+        data.adminScoreOverride is int && data.adminScoreOverride >= -1 && data.adminScoreOverride <= 100 &&
+        data.adminComment is string && data.adminComment.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // 4. Collection Rules
 
     // Admin grants
@@ -1155,6 +1451,213 @@ service cloud.firestore {
           'cashierName', 'recipient', 'folioRef', 'campus', 'notes', 'updatedAt'
         ]);
       allow delete: if isValidId(expenseId) && isAdmin();
+    }
+
+    // Control Académico: Official study programs (Admin write, Admin & active Docentes read)
+    match /academicPrograms/{programId} {
+      allow get: if isValidId(programId) && isAcademicUser();
+      allow list: if isAcademicUser();
+      allow create: if isValidId(programId) &&
+        isAdmin() &&
+        isValidAcademicProgram(incoming(), programId) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(programId) &&
+        isAdmin() &&
+        isValidAcademicProgram(incoming(), programId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subject', 'semester', 'cycle', 'campus',
+          'sourceFileName', 'fileType', 'extractedText', 'topicsSummary',
+          'updatedByUid', 'updatedByName', 'updatedAt'
+        ]);
+      allow delete: if isValidId(programId) && isAdmin();
+    }
+
+    // Control Académico: Teacher-to-group/subject assignments
+    match /academicAssignments/{assignmentId} {
+      allow get: if isValidId(assignmentId) && (
+        isAdmin() || (isActiveDocente() && existing().teacherUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isActiveDocente() && resource.data.teacherUid == request.auth.uid
+      );
+      allow create: if isValidId(assignmentId) &&
+        isAdmin() &&
+        isValidAcademicAssignment(incoming(), assignmentId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(assignmentId) &&
+        isAdmin() &&
+        isValidAcademicAssignment(incoming(), assignmentId) &&
+        incoming().id == existing().id &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'teacherUid', 'teacherName', 'teacherEmail', 'programId',
+          'subject', 'groupName', 'semester', 'campus', 'scheduleDays',
+          'expectedWeeklyClasses', 'moodleCourseName', 'moodleCourseUrl',
+          'active', 'updatedAt'
+        ]);
+      allow delete: if isValidId(assignmentId) && isAdmin();
+    }
+
+    // Control Académico: Lesson plannings (diaria/semanal/mensual/semestral)
+    match /academicPlannings/{planningId} {
+      allow get: if isValidId(planningId) && (
+        isAdmin() || (isActiveDocente() && existing().teacherUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isActiveDocente() && resource.data.teacherUid == request.auth.uid
+      );
+      allow create: if isValidId(planningId) &&
+        isAcademicUser() &&
+        isValidAcademicPlanning(incoming(), planningId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isActiveDocente() &&
+            incoming().teacherUid == request.auth.uid &&
+            incoming().adminScoreOverride == -1 &&
+            incoming().adminComment == '' &&
+            incoming().status == 'enviado'
+          )
+        );
+      allow update: if isValidId(planningId) &&
+        isValidAcademicPlanning(incoming(), planningId) &&
+        incoming().id == existing().id &&
+        incoming().assignmentId == existing().assignmentId &&
+        incoming().teacherUid == existing().teacherUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isActiveDocente() &&
+            existing().teacherUid == request.auth.uid &&
+            incoming().adminScoreOverride == existing().adminScoreOverride &&
+            incoming().adminComment == existing().adminComment &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'periodType', 'periodLabel', 'dateFrom', 'dateTo', 'dueDate',
+              'submittedOnTime', 'sourceFileName', 'fileType', 'extractedText',
+              'aiScore', 'aiVerdict', 'aiSummary', 'aiCoveredTopics', 'aiMissingTopics',
+              'aiOutOfOrderNotes', 'aiHasExercises', 'aiHasActivities',
+              'aiRecommendations', 'aiAnalyzedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(planningId) && isAdmin();
+    }
+
+    // Control Académico: Daily classes uploaded by teachers
+    match /academicClasses/{classId} {
+      allow get: if isValidId(classId) && (
+        isAdmin() || (isActiveDocente() && existing().teacherUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isActiveDocente() && resource.data.teacherUid == request.auth.uid
+      );
+      allow create: if isValidId(classId) &&
+        isAcademicUser() &&
+        isValidAcademicClass(incoming(), classId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isActiveDocente() &&
+            incoming().teacherUid == request.auth.uid &&
+            incoming().adminScoreOverride == -1 &&
+            incoming().adminComment == '' &&
+            incoming().status == 'enviado'
+          )
+        );
+      allow update: if isValidId(classId) &&
+        isValidAcademicClass(incoming(), classId) &&
+        incoming().id == existing().id &&
+        incoming().assignmentId == existing().assignmentId &&
+        incoming().teacherUid == existing().teacherUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isActiveDocente() &&
+            existing().teacherUid == request.auth.uid &&
+            incoming().adminScoreOverride == existing().adminScoreOverride &&
+            incoming().adminComment == existing().adminComment &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'planningId', 'classDate', 'weekLabel', 'title', 'sourceFileName',
+              'fileType', 'extractedText', 'externalPlatformUrl', 'publishToStudentView',
+              'submittedOnTime', 'aiScore', 'aiVerdict', 'aiSummary', 'aiMatchedTopics',
+              'aiMissingTopics', 'aiHasExercises', 'aiHasActivities',
+              'aiRecommendations', 'aiAnalyzedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(classId) && isAdmin();
+    }
+
+    // Contratos de Arrendamiento (Casa Habitación / Local Comercial) — Strictly Admin-only
+    match /leaseContracts/{contractId} {
+      allow get: if isValidId(contractId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(contractId) &&
+        isAdmin() &&
+        isValidLeaseContract(incoming(), contractId) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(contractId) &&
+        isAdmin() &&
+        isValidLeaseContract(incoming(), contractId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(contractId) && isAdmin();
+    }
+
+    // Staff module-level permissions (read own or Admin; write strictly Admin-only)
+    match /staffPermissions/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) &&
+        isAdmin() &&
+        isValidStaffPermissions(incoming(), uid) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) &&
+        isAdmin() &&
+        isValidStaffPermissions(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // School Labor (LFT) & Professional Services Contracts (Saltillo & Ramos Arizpe)
+    match /schoolContracts/{contractId} {
+      allow get: if isValidId(contractId) &&
+        canAccessModuleCampus('contratos_rh', existing().campus);
+      allow list: if hasModuleAccess('contratos_rh');
+      allow create: if isValidId(contractId) &&
+        canAccessModuleCampus('contratos_rh', incoming().campus) &&
+        isValidSchoolContract(incoming(), contractId) &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(contractId) &&
+        canAccessModuleCampus('contratos_rh', existing().campus) &&
+        canAccessModuleCampus('contratos_rh', incoming().campus) &&
+        isValidSchoolContract(incoming(), contractId) &&
+        incoming().id == existing().id &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedByUid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(contractId) && isAdmin();
     }
   }
 }

@@ -1037,6 +1037,232 @@
         "cashierName", "recipient", "folioRef", "campus", "notes",
         "createdByUid", "createdByName", "createdAt", "updatedAt"
       ]
+    },
+    "AcademicProgram": {
+      "title": "AcademicProgram",
+      "description": "Official SEP/MCCEMS study program uploaded by Direction per subject and semester.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "semester": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "cycle": { "type": "string", "maxLength": 40 },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe", "ambos"] },
+        "sourceFileName": { "type": "string", "maxLength": 200 },
+        "fileType": { "type": "string", "enum": ["docx", "pdf", "txt", "manual"] },
+        "extractedText": { "type": "string", "minLength": 10, "maxLength": 450000 },
+        "topicsSummary": { "type": "array", "description": "Key topics/progressions (max 80)." },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "title", "subject", "semester", "cycle", "campus",
+        "sourceFileName", "fileType", "extractedText", "topicsSummary",
+        "updatedByUid", "updatedByName", "createdAt", "updatedAt"
+      ]
+    },
+    "AcademicAssignment": {
+      "title": "AcademicAssignment",
+      "description": "Assigns a teacher to a subject/program and group with expected weekly schedule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "teacherEmail": { "type": "string", "maxLength": 160 },
+        "programId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "semester": { "type": "string", "maxLength": 60 },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe"] },
+        "scheduleDays": { "type": "array", "description": "Days of week classes occur (max 7)." },
+        "expectedWeeklyClasses": { "type": "integer" },
+        "moodleCourseName": { "type": "string", "maxLength": 160 },
+        "moodleCourseUrl": { "type": "string", "maxLength": 400 },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "teacherUid", "teacherName", "teacherEmail", "programId",
+        "subject", "groupName", "semester", "campus", "scheduleDays",
+        "expectedWeeklyClasses", "active", "createdByUid", "createdAt", "updatedAt"
+      ]
+    },
+    "AcademicPlanning": {
+      "title": "AcademicPlanning",
+      "description": "Teacher lesson planning (diaria, semanal, mensual, semestral) with automated alignment verdict against the official program.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 80 },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe"] },
+        "periodType": { "type": "string", "enum": ["diaria", "semanal", "mensual", "semestral"] },
+        "periodLabel": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "dateFrom": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dateTo": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "submittedOnTime": { "type": "boolean" },
+        "sourceFileName": { "type": "string", "maxLength": 200 },
+        "fileType": { "type": "string", "enum": ["docx", "pdf", "txt", "manual"] },
+        "extractedText": { "type": "string", "minLength": 10, "maxLength": 400000 },
+        "status": { "type": "string", "enum": ["enviado", "revisado", "observaciones"] },
+        "aiScore": { "type": "integer" },
+        "aiVerdict": { "type": "string", "enum": ["pendiente", "cumple", "parcial", "no_cumple"] },
+        "aiSummary": { "type": "string", "maxLength": 2000 },
+        "aiCoveredTopics": { "type": "array" },
+        "aiMissingTopics": { "type": "array" },
+        "aiOutOfOrderNotes": { "type": "string", "maxLength": 1000 },
+        "aiHasExercises": { "type": "boolean" },
+        "aiHasActivities": { "type": "boolean" },
+        "aiRecommendations": { "type": "array" },
+        "aiAnalyzedAt": { "type": "string", "maxLength": 40 },
+        "adminScoreOverride": { "type": "integer" },
+        "adminComment": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "assignmentId", "programId", "teacherUid", "teacherName",
+        "subject", "groupName", "campus", "periodType", "periodLabel",
+        "dateFrom", "dateTo", "dueDate", "submittedOnTime",
+        "sourceFileName", "fileType", "extractedText", "status",
+        "aiScore", "aiVerdict", "aiSummary", "aiCoveredTopics", "aiMissingTopics",
+        "aiOutOfOrderNotes", "aiHasExercises", "aiHasActivities",
+        "aiRecommendations", "aiAnalyzedAt", "adminScoreOverride", "adminComment",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AcademicClass": {
+      "title": "AcademicClass",
+      "description": "Teacher daily class uploaded for student review and automated alignment check against the corresponding planning.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "planningId": { "type": "string", "maxLength": 128 },
+        "programId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 80 },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe"] },
+        "classDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "weekLabel": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "sourceFileName": { "type": "string", "maxLength": 200 },
+        "fileType": { "type": "string", "enum": ["docx", "pdf", "txt", "manual", "link"] },
+        "extractedText": { "type": "string", "maxLength": 350000 },
+        "externalPlatformUrl": { "type": "string", "maxLength": 400 },
+        "publishToStudentView": { "type": "boolean" },
+        "submittedOnTime": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["enviado", "revisado", "observaciones"] },
+        "aiScore": { "type": "integer" },
+        "aiVerdict": { "type": "string", "enum": ["pendiente", "cumple", "parcial", "no_cumple"] },
+        "aiSummary": { "type": "string", "maxLength": 2000 },
+        "aiMatchedTopics": { "type": "array" },
+        "aiMissingTopics": { "type": "array" },
+        "aiHasExercises": { "type": "boolean" },
+        "aiHasActivities": { "type": "boolean" },
+        "aiRecommendations": { "type": "array" },
+        "aiAnalyzedAt": { "type": "string", "maxLength": 40 },
+        "adminScoreOverride": { "type": "integer" },
+        "adminComment": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "assignmentId", "planningId", "programId", "teacherUid",
+        "teacherName", "subject", "groupName", "campus", "classDate",
+        "weekLabel", "title", "sourceFileName", "fileType", "extractedText",
+        "externalPlatformUrl", "publishToStudentView", "submittedOnTime",
+        "status", "aiScore", "aiVerdict", "aiSummary", "aiMatchedTopics",
+        "aiMissingTopics", "aiHasExercises", "aiHasActivities",
+        "aiRecommendations", "aiAnalyzedAt", "adminScoreOverride", "adminComment",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "LeaseContract": {
+      "title": "LeaseContract",
+      "description": "Automated lease contract record (casa habitación or local comercial) with editable clauses, inventory annex, and Coahuila legal safeguards. Strictly Admin-only.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "propertyType": { "type": "string", "enum": ["casa_habitacion", "local_comercial"] },
+        "status": { "type": "string", "enum": ["borrador", "vigente", "por_vencer", "terminado", "rescindido"] },
+        "landlordName": { "type": "string", "maxLength": 160 },
+        "tenantName": { "type": "string", "maxLength": 160 },
+        "propertyAddress": { "type": "string", "maxLength": 300 },
+        "city": { "type": "string", "maxLength": 120 },
+        "monthlyRent": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "hasFechaCierta": { "type": "boolean" },
+        "payloadJson": { "type": "string", "maxLength": 600000 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "label", "propertyType", "status", "landlordName", "tenantName",
+        "propertyAddress", "city", "monthlyRent", "startDate", "endDate",
+        "hasFechaCierta", "payloadJson", "updatedByUid", "updatedByName",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "StaffPermissions": {
+      "title": "StaffPermissions",
+      "description": "Per-user module access permissions managed exclusively by Admins.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "active": { "type": "boolean" },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe", "ambos"] },
+        "allowedModules": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 240 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "active", "campus", "allowedModules", "notes", "updatedByUid", "createdAt", "updatedAt"]
+    },
+    "SchoolContract": {
+      "title": "SchoolContract",
+      "description": "Employment (LFT) and independent services (CC Coahuila) contracts for Saltillo and Ramos Arizpe campuses.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 180 },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe"] },
+        "contractType": { "type": "string", "enum": ["laboral_indeterminado", "laboral_determinado", "servicios_profesionales", "servicios_tecnicos"] },
+        "status": { "type": "string", "enum": ["borrador", "vigente", "por_vencer", "terminado", "rescindido"] },
+        "partyName": { "type": "string", "maxLength": 160 },
+        "positionOrService": { "type": "string", "maxLength": 160 },
+        "monthlyAmount": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "payloadJson": { "type": "string", "maxLength": 600000 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "label", "campus", "contractType", "status", "partyName",
+        "positionOrService", "monthlyAmount", "startDate", "endDate",
+        "payloadJson", "updatedByUid", "updatedByName", "createdAt", "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1135,6 +1361,34 @@
     "/cobranzaExpenses/{expenseId}": {
       "schema": { "$ref": "#/entities/CobranzaExpense" },
       "description": "Cash register expenses/outflows (egresos y salidas). Strictly Admin-only."
+    },
+    "/academicPrograms/{programId}": {
+      "schema": { "$ref": "#/entities/AcademicProgram" },
+      "description": "Official study programs uploaded by Direction, readable by Admin and active teachers."
+    },
+    "/academicAssignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/AcademicAssignment" },
+      "description": "Teacher-to-group/subject/program assignments."
+    },
+    "/academicPlannings/{planningId}": {
+      "schema": { "$ref": "#/entities/AcademicPlanning" },
+      "description": "Teacher lesson plannings with AI alignment analysis against the official program."
+    },
+    "/academicClasses/{classId}": {
+      "schema": { "$ref": "#/entities/AcademicClass" },
+      "description": "Teacher daily classes with AI alignment analysis against planning and student review toggle."
+    },
+    "/leaseContracts/{contractId}": {
+      "schema": { "$ref": "#/entities/LeaseContract" },
+      "description": "Automated lease contracts (casa habitación & local comercial) with editable clauses and inventory annex. Strictly Admin-only."
+    },
+    "/staffPermissions/{uid}": {
+      "schema": { "$ref": "#/entities/StaffPermissions" },
+      "description": "Module-level access permissions assigned by Admin to each staff member."
+    },
+    "/schoolContracts/{contractId}": {
+      "schema": { "$ref": "#/entities/SchoolContract" },
+      "description": "Employment (LFT) and independent services contracts for both Saltillo and Ramos Arizpe campuses."
     }
   }
 }

@@ -319,6 +319,15 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 Administrador
               </button>
               {isAdminLoggedIn && (
+                <a
+                  href="/admin/?modulo=academico"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#DDC9A3] hover:bg-white text-xs font-bold text-[#611232] whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  <span>Control Académico</span>
+                </a>
+              )}
+              {isAdminLoggedIn && (
                 <button
                   type="button"
                   onClick={onAdminLogout}

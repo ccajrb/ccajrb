@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import express, { type Request, type Response } from 'express';
+import { registerAcademicAiRoutes } from './src/server/academicAiRoutes';
 
 type DocKey =
   | 'actaNacimiento'
@@ -1521,6 +1522,8 @@ app.put('/api/staff/prepa-abierta-pricing', (req: Request, res: Response) => {
   }
 });
 
+registerAcademicAiRoutes(app);
+
 async function startServer() {
   const publicDir = path.resolve(process.cwd(), 'public');
   if (fs.existsSync(publicDir)) {
@@ -1636,6 +1639,16 @@ async function startServer() {
     app.get(['/catalogo', '/catalogo/'], async (req: Request, res: Response, next) => {
       try {
         const htmlPath = path.resolve(process.cwd(), 'catalogo.html');
+        const template = fs.readFileSync(htmlPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, template);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
+      } catch (err) {
+        next(err);
+      }
+    });
+    app.get(['/arrendamientos', '/arrendamientos/'], async (req: Request, res: Response, next) => {
+      try {
+        const htmlPath = path.resolve(process.cwd(), 'arrendamientos.html');
         const template = fs.readFileSync(htmlPath, 'utf-8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, template);
         res.status(200).set({ 'Content-Type': 'text/html' }).end(transformed);
