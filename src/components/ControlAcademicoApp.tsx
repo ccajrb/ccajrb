@@ -1927,12 +1927,44 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
       {/* ADMIN VIEW 2: PROGRAMAS DE ESTUDIO (SEP / MCCEMS)                 */}
       {/* ================================================================= */}
       {isAdmin && adminViewMode === 'admin' && adminTab === 'programs' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Upload / Edit Form */}
-          <form
-            onSubmit={handleSaveProgram}
-            className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5 h-fit"
-          >
+        <div className="space-y-4">
+          <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#0B243E]">
+                Enlaces oficiales SEP para descargar programas y progresiones (PDF)
+              </p>
+              <p className="text-[11px] text-slate-600">
+                Descarga los PDF desde la SEP y súbelos aquí abajo individualmente o por lote.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <a
+                href="https://dgb.sep.gob.mx/programas-de-estudio"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] text-white text-xs font-bold transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5 text-amber-400" />
+                <span>DGB · Programas de Estudio</span>
+              </a>
+              <a
+                href="https://cosac.sems.gob.mx/Materiales/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-sky-300 text-[#0B243E] text-xs font-bold transition-colors"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+                <span>COSAC / SEMS · Materiales MCCEMS</span>
+              </a>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            {/* Upload / Edit Form */}
+            <form
+              onSubmit={handleSaveProgram}
+              className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5 h-fit"
+            >
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900">
                 {progEditingId ? 'Editar Programa Oficial' : 'Cargar Programa de Estudios (SEP / MCCEMS)'}
@@ -2234,6 +2266,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                 </div>
               ))
             )}
+            </div>
           </div>
         </div>
       )}
