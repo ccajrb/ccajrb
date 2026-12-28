@@ -74,10 +74,10 @@ interface HubAuthState {
 const SPECIALTY_MANUALS = [
   { href: '/minisplit/', label: 'Instalación de Minisplit', desc: 'Guía técnica interactiva y prácticas.', icon: Snowflake, tone: 'bg-sky-50 text-sky-800 border-sky-200' },
   { href: '/belleza/', label: 'Estilismo y Belleza', desc: 'Diagramas, colorimetría y laboratorios.', icon: Scissors, tone: 'bg-rose-50 text-rose-800 border-rose-200' },
-  { href: '/reparacion-pc/', label: 'Reparación de PC', desc: 'Hardware, diagnóstico y mantenimiento.', icon: Cpu, tone: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
-  { href: '/asistente-contable/', label: 'Asistente Contable', desc: 'Contabilidad práctica, pólizas y herramientas.', icon: Calculator, tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  { href: '/asistente-educativo/', label: 'Asistente Educativo', desc: 'Planeación inicial, didáctica y apoyo escolar.', icon: BookOpen, tone: 'bg-amber-50 text-amber-800 border-amber-200' },
-  { href: '/capturista-de-datos/', label: 'Capturista de Datos', desc: 'Productividad, hojas de cálculo y captura.', icon: Wrench, tone: 'bg-slate-100 text-slate-800 border-slate-200' },
+  { href: '/mantenimientopc/', label: 'Reparación de PC', desc: 'Hardware, diagnóstico y mantenimiento.', icon: Cpu, tone: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
+  { href: '/asistentecontable/', label: 'Asistente Contable', desc: 'Contabilidad práctica, pólizas y herramientas.', icon: Calculator, tone: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  { href: '/asistenteeducativo/', label: 'Asistente Educativo', desc: 'Planeación inicial, didáctica y apoyo escolar.', icon: BookOpen, tone: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { href: '/captura/', label: 'Capturista de Datos', desc: 'Productividad, hojas de cálculo y captura.', icon: Wrench, tone: 'bg-slate-100 text-slate-800 border-slate-200' },
 ];
 
 const MODULE_ICONS: Record<AdminHubSection, React.ComponentType<{ className?: string }>> = {
@@ -737,7 +737,7 @@ export const StandaloneAdminApp: React.FC = () => {
             canAccess('rvoe') &&
             renderEmbeddedModule(
               'RVOE Coahuila',
-              '/rvoe/',
+              '/revoe/',
               'Editor y vista previa de documentación RVOE estatal.'
             )}
 

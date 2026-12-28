@@ -1536,7 +1536,7 @@ async function startServer() {
       server: { middlewareMode: true },
       appType: 'spa',
     });
-    app.get(['/rvoe', '/rvoe/'], async (req: Request, res: Response, next) => {
+    app.get(['/rvoe', '/rvoe/', '/revoe', '/revoe/'], async (req: Request, res: Response, next) => {
       try {
         const htmlPath = path.resolve(process.cwd(), 'rvoe.html');
         const template = fs.readFileSync(htmlPath, 'utf-8');
@@ -1586,7 +1586,7 @@ async function startServer() {
         next(err);
       }
     });
-    app.get(['/reparacion-pc', '/reparacion-pc/'], async (req: Request, res: Response, next) => {
+    app.get(['/reparacion-pc', '/reparacion-pc/', '/mantenimientopc', '/mantenimientopc/'], async (req: Request, res: Response, next) => {
       try {
         const htmlPath = path.resolve(process.cwd(), 'reparacion-pc.html');
         const template = fs.readFileSync(htmlPath, 'utf-8');
@@ -1606,7 +1606,7 @@ async function startServer() {
         next(err);
       }
     });
-    app.get(['/asistente-contable', '/asistente-contable/'], async (req: Request, res: Response, next) => {
+    app.get(['/asistente-contable', '/asistente-contable/', '/asistentecontable', '/asistentecontable/'], async (req: Request, res: Response, next) => {
       try {
         const htmlPath = path.resolve(process.cwd(), 'asistente-contable.html');
         const template = fs.readFileSync(htmlPath, 'utf-8');
@@ -1616,7 +1616,7 @@ async function startServer() {
         next(err);
       }
     });
-    app.get(['/asistente-educativo', '/asistente-educativo/'], async (req: Request, res: Response, next) => {
+    app.get(['/asistente-educativo', '/asistente-educativo/', '/asistenteeducativo', '/asistenteeducativo/'], async (req: Request, res: Response, next) => {
       try {
         const htmlPath = path.resolve(process.cwd(), 'asistente-educativo.html');
         const template = fs.readFileSync(htmlPath, 'utf-8');
@@ -1626,7 +1626,7 @@ async function startServer() {
         next(err);
       }
     });
-    app.get(['/capturista-de-datos', '/capturista-de-datos/'], async (req: Request, res: Response, next) => {
+    app.get(['/capturista-de-datos', '/capturista-de-datos/', '/captura', '/captura/'], async (req: Request, res: Response, next) => {
       try {
         const htmlPath = path.resolve(process.cwd(), 'capturista-de-datos.html');
         const template = fs.readFileSync(htmlPath, 'utf-8');
