@@ -11,6 +11,31 @@ import {
   type AcademicProgram,
 } from './academicService';
 
+export interface BonusConfig {
+  baseAmount: number; // MXN per period; 0 means show % only
+  fullMinPct: number; // default 85
+  partialMinPct: number; // default 65
+  partialPayoutPct: number; // default 50
+  requireOnTimeForFull: boolean; // default true
+}
+
+export interface BonusStatus {
+  tier: 'completo' | 'parcial' | 'sin_bono' | 'pendiente';
+  label: string;
+  payoutPct: number;
+  amount: number;
+  reason: string;
+  badgeClass: string;
+}
+
+export const DEFAULT_BONUS_CONFIG: BonusConfig = {
+  baseAmount: 0,
+  fullMinPct: 85,
+  partialMinPct: 65,
+  partialPayoutPct: 50,
+  requireOnTimeForFull: true,
+};
+
 export interface AssignmentComplianceRow {
   assignment: AcademicAssignment;
   programTitle: string;
@@ -21,6 +46,88 @@ export interface AssignmentComplianceRow {
   onTimePct: number; // -1 if no submissions
   overallScore: number; // -1 if no evaluations
   overallVerdict: 'pendiente' | 'cumple' | 'parcial' | 'no_cumple';
+  bonus?: BonusStatus;
+}
+
+export function computeBonusForRow(
+  row: Omit<AssignmentComplianceRow, 'bonus'>,
+  cfg: BonusConfig
+): BonusStatus {
+  const fullMin = Math.max(0, Math.min(100, cfg.fullMinPct));
+  const partialMin = Math.max(0, Math.min(fullMin, cfg.partialMinPct));
+  const partialPayout = Math.max(0, Math.min(100, cfg.partialPayoutPct));
+  const base = Math.max(0, Number.isFinite(cfg.baseAmount) ? cfg.baseAmount : 0);
+
+  const hasPlanEval = row.planningAvgScore >= 0;
+  const hasClassEval = row.classAvgScore >= 0;
+
+  if (!hasPlanEval && !hasClassEval) {
+    return {
+      tier: 'pendiente',
+      label: 'Pendiente',
+      payoutPct: 0,
+      amount: 0,
+      reason: 'Aún faltan evaluaciones de planeación y clase diaria.',
+      badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+    };
+  }
+
+  const issues: string[] = [];
+  if (!hasPlanEval) issues.push('falta evaluar planeación');
+  else if (row.planningAvgScore < partialMin) issues.push(`planeación ${row.planningAvgScore}% (<${partialMin}%)`);
+  else if (row.planningAvgScore < fullMin) issues.push(`planeación ${row.planningAvgScore}% (<${fullMin}%)`);
+
+  if (!hasClassEval) issues.push('falta evaluar clase diaria');
+  else if (row.classAvgScore < partialMin) issues.push(`clase ${row.classAvgScore}% (<${partialMin}%)`);
+  else if (row.classAvgScore < fullMin) issues.push(`clase ${row.classAvgScore}% (<${fullMin}%)`);
+
+  const onTimeOk = !cfg.requireOnTimeForFull || row.onTimePct < 0 || row.onTimePct >= 100;
+  if (!onTimeOk) {
+    issues.push(`puntualidad ${row.onTimePct}% (<100%)`);
+  }
+
+  const meetsFull =
+    hasPlanEval &&
+    hasClassEval &&
+    row.planningAvgScore >= fullMin &&
+    row.classAvgScore >= fullMin &&
+    onTimeOk;
+
+  if (meetsFull) {
+    return {
+      tier: 'completo',
+      label: 'Bono completo (100%)',
+      payoutPct: 100,
+      amount: Math.round(base * 100) / 100,
+      reason: `Cumple planeación (${row.planningAvgScore}%), clase (${row.classAvgScore}%)${cfg.requireOnTimeForFull ? ' y entrega puntual' : ''}.`,
+      badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    };
+  }
+
+  // Fails below partial threshold on evaluated item(s)
+  const failedHard =
+    (hasPlanEval && row.planningAvgScore < partialMin) ||
+    (hasClassEval && row.classAvgScore < partialMin);
+
+  if (failedHard) {
+    return {
+      tier: 'sin_bono',
+      label: 'Sin bono (0%)',
+      payoutPct: 0,
+      amount: 0,
+      reason: issues.length > 0 ? `No cumple: ${issues.join(', ')}.` : 'Por debajo del mínimo requerido.',
+      badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+    };
+  }
+
+  return {
+    tier: 'parcial',
+    label: `Bono parcial (${partialPayout}%)`,
+    payoutPct: partialPayout,
+    amount: Math.round(base * (partialPayout / 100) * 100) / 100,
+    reason: issues.length > 0 ? `Pendiente: ${issues.join(', ')}.` : 'Cumplimiento parcial.',
+    badgeClass: 'bg-amber-50 text-amber-900 border-amber-300',
+  };
 }
 
 function pdfSafe(text: string): string {
@@ -44,14 +151,20 @@ export function exportAcademicComplianceExcel(params: {
   classes: AcademicClass[];
   programs: AcademicProgram[];
   filterLabel: string;
+  bonusConfig?: BonusConfig;
 }): void {
-  const { rows, plannings, classes, programs, filterLabel } = params;
+  const { rows, plannings, classes, programs, filterLabel, bonusConfig } = params;
   const wb = XLSX.utils.book_new();
+  const cfg = bonusConfig || DEFAULT_BONUS_CONFIG;
 
   const summarySheet: (string | number)[][] = [
-    ['REPORTE DE CUMPLIMIENTO ACADÉMICO — PLANEACIÓN Y CLASES DIARIAS'],
+    ['REPORTE DE CUMPLIMIENTO ACADÉMICO — PLANEACIÓN, CLASES DIARIAS Y BONO'],
     ['Generado el', new Date().toLocaleString('es-MX')],
     ['Filtro aplicado', filterLabel],
+    [
+      'Regla de bono',
+      `Completo >= ${cfg.fullMinPct}%${cfg.requireOnTimeForFull ? ' + puntualidad 100%' : ''} · Parcial >= ${cfg.partialMinPct}% (${cfg.partialPayoutPct}%) · Base $${cfg.baseAmount.toLocaleString('es-MX')}`,
+    ],
     [],
     [
       'Docente',
@@ -68,29 +181,41 @@ export function exportAcademicComplianceExcel(params: {
       'Puntualidad (%)',
       'Promedio global (%)',
       'Dictamen',
+      'Estatus de Bono',
+      'Bono (%)',
+      'Bono ($ MXN)',
+      'Motivo de Bono',
     ],
-    ...rows.map((r) => [
-      r.assignment.teacherName,
-      r.assignment.teacherEmail,
-      campusLabel(r.assignment.campus),
-      r.assignment.groupName,
-      r.assignment.subject,
-      r.assignment.moodleCourseName || '-',
-      r.programTitle || '-',
-      r.planningCount,
-      r.planningAvgScore >= 0 ? r.planningAvgScore : 'Pendiente',
-      r.classCount,
-      r.classAvgScore >= 0 ? r.classAvgScore : 'Pendiente',
-      r.onTimePct >= 0 ? r.onTimePct : 'N/A',
-      r.overallScore >= 0 ? r.overallScore : 'Pendiente',
-      getVerdictMeta(r.overallVerdict).shortLabel,
-    ]),
+    ...rows.map((r) => {
+      const b = r.bonus || computeBonusForRow(r, cfg);
+      return [
+        r.assignment.teacherName,
+        r.assignment.teacherEmail,
+        campusLabel(r.assignment.campus),
+        r.assignment.groupName,
+        r.assignment.subject,
+        r.assignment.moodleCourseName || '-',
+        r.programTitle || '-',
+        r.planningCount,
+        r.planningAvgScore >= 0 ? r.planningAvgScore : 'Pendiente',
+        r.classCount,
+        r.classAvgScore >= 0 ? r.classAvgScore : 'Pendiente',
+        r.onTimePct >= 0 ? r.onTimePct : 'N/A',
+        r.overallScore >= 0 ? r.overallScore : 'Pendiente',
+        getVerdictMeta(r.overallVerdict).shortLabel,
+        b.label,
+        b.payoutPct,
+        cfg.baseAmount > 0 ? b.amount : '-',
+        b.reason,
+      ];
+    }),
   ];
   const wsSummary = XLSX.utils.aoa_to_sheet(summarySheet);
   wsSummary['!cols'] = [
     { wch: 24 }, { wch: 26 }, { wch: 14 }, { wch: 16 }, { wch: 24 },
     { wch: 28 }, { wch: 24 }, { wch: 13 }, { wch: 18 }, { wch: 13 },
-    { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 13 },
+    { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 13 }, { wch: 22 },
+    { wch: 10 }, { wch: 14 }, { wch: 36 },
   ];
   XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumen por Docente');
 
@@ -209,6 +334,7 @@ export function exportAcademicCompliancePdf(params: {
   yellowCount: number;
   redCount: number;
   onTimePct: number;
+  bonusConfig?: BonusConfig;
 }): void {
   const {
     rows,
@@ -219,7 +345,9 @@ export function exportAcademicCompliancePdf(params: {
     yellowCount,
     redCount,
     onTimePct,
+    bonusConfig,
   } = params;
+  const cfg = bonusConfig || DEFAULT_BONUS_CONFIG;
 
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter' });
   const pageW = doc.internal.pageSize.getWidth(); // ~279.4
@@ -232,12 +360,12 @@ export function exportAcademicCompliancePdf(params: {
     doc.setTextColor(255, 255, 255);
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(13);
-    doc.text(pdfSafe('DICTAMEN EJECUTIVO DE CONTROL ACADEMICO'), margin, 10);
+    doc.text(pdfSafe('DICTAMEN EJECUTIVO DE CONTROL ACADEMICO Y BONOS'), margin, 10);
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8.5);
     doc.setTextColor(186, 230, 253);
     doc.text(
-      pdfSafe(`Planeacion vs Programa de Estudios · Clase Diaria vs Planeacion · ${filterLabel}`),
+      pdfSafe(`Planeacion vs Programa · Clase Diaria vs Planeacion · ${filterLabel}`),
       margin,
       16
     );
@@ -249,14 +377,27 @@ export function exportAcademicCompliancePdf(params: {
 
   drawHeader();
 
+  const totalBonusAmount = rows.reduce(
+    (sum, r) => sum + (r.bonus || computeBonusForRow(r, cfg)).amount,
+    0
+  );
+
   // KPI strip
   const kpis = [
     { label: 'Prom. Planeacion', value: avgPlanning >= 0 ? `${avgPlanning}%` : '-' },
     { label: 'Prom. Clases', value: avgClass >= 0 ? `${avgClass}%` : '-' },
-    { label: 'Cumplen (>=85%)', value: String(greenCount) },
-    { label: 'Parcial (65-84%)', value: String(yellowCount) },
-    { label: 'No cumple (<65%)', value: String(redCount) },
-    { label: 'Puntualidad', value: onTimePct >= 0 ? `${onTimePct}%` : '-' },
+    { label: `Cumplen (>=${cfg.fullMinPct}%)`, value: String(greenCount) },
+    { label: `Parcial (${cfg.partialMinPct}-${cfg.fullMinPct - 1}%)`, value: String(yellowCount) },
+    { label: `No cumple (<${cfg.partialMinPct}%)`, value: String(redCount) },
+    {
+      label: cfg.baseAmount > 0 ? 'Total Bonos' : 'Puntualidad',
+      value:
+        cfg.baseAmount > 0
+          ? `$${totalBonusAmount.toLocaleString('es-MX')}`
+          : onTimePct >= 0
+          ? `${onTimePct}%`
+          : '-',
+    },
   ];
   const gap = 3;
   const kpiW = (pageW - margin * 2 - gap * (kpis.length - 1)) / kpis.length;
@@ -279,17 +420,16 @@ export function exportAcademicCompliancePdf(params: {
   // Table header
   y = 46;
   const cols = [
-    { label: 'Docente', w: 48 },
-    { label: 'Grupo', w: 26 },
-    { label: 'Materia', w: 44 },
-    { label: 'Plantel', w: 22 },
-    { label: 'Plan.', w: 14 },
-    { label: '% Plan', w: 17 },
-    { label: 'Clases', w: 14 },
-    { label: '% Clase', w: 18 },
-    { label: 'Punt.', w: 15 },
-    { label: 'Global', w: 16 },
+    { label: 'Docente', w: 42 },
+    { label: 'Grupo', w: 23 },
+    { label: 'Materia', w: 38 },
+    { label: 'Plantel', w: 20 },
+    { label: '% Plan', w: 15 },
+    { label: '% Clase', w: 15 },
+    { label: 'Punt.', w: 14 },
+    { label: 'Global', w: 14 },
     { label: 'Dictamen', w: 21 },
+    { label: 'Estatus Bono', w: 53 },
   ];
 
   const drawTableHead = (atY: number) => {
@@ -297,7 +437,7 @@ export function exportAcademicCompliancePdf(params: {
     doc.rect(margin, atY, pageW - margin * 2, 7.5, 'F');
     doc.setTextColor(15, 23, 42);
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.8);
+    doc.setFontSize(7.6);
     let cx = margin + 1.5;
     cols.forEach((c) => {
       doc.text(pdfSafe(c.label), cx, atY + 5);
@@ -309,7 +449,7 @@ export function exportAcademicCompliancePdf(params: {
   y += 7.5;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
+  doc.setFontSize(7.2);
 
   rows.forEach((r, idx) => {
     if (y > pageH - 28) {
@@ -322,39 +462,70 @@ export function exportAcademicCompliancePdf(params: {
 
     if (idx % 2 === 1) {
       doc.setFillColor(248, 250, 252);
-      doc.rect(margin, y, pageW - margin * 2, 7, 'F');
+      doc.rect(margin, y, pageW - margin * 2, 7.5, 'F');
     }
 
     let cx = margin + 1.5;
     doc.setTextColor(30, 41, 59);
     const cells = [
-      pdfSafe(r.assignment.teacherName).slice(0, 28),
-      pdfSafe(r.assignment.groupName).slice(0, 15),
-      pdfSafe(r.assignment.subject).slice(0, 25),
+      pdfSafe(r.assignment.teacherName).slice(0, 25),
+      pdfSafe(r.assignment.groupName).slice(0, 14),
+      pdfSafe(r.assignment.subject).slice(0, 22),
       campusLabel(r.assignment.campus),
-      String(r.planningCount),
       r.planningAvgScore >= 0 ? `${r.planningAvgScore}%` : '-',
-      String(r.classCount),
       r.classAvgScore >= 0 ? `${r.classAvgScore}%` : '-',
       r.onTimePct >= 0 ? `${r.onTimePct}%` : '-',
       r.overallScore >= 0 ? `${r.overallScore}%` : '-',
     ];
     cells.forEach((val, ci) => {
-      doc.text(val, cx, y + 4.8);
+      doc.text(val, cx, y + 4.9);
       cx += cols[ci].w;
     });
 
     const vMeta = getVerdictMeta(r.overallVerdict);
     doc.setFillColor(vMeta.hexBg[0], vMeta.hexBg[1], vMeta.hexBg[2]);
-    doc.roundedRect(cx - 0.5, y + 1.1, cols[10].w - 2, 4.8, 1, 1, 'F');
+    doc.roundedRect(cx - 0.5, y + 1.2, cols[8].w - 2, 4.9, 1, 1, 'F');
     doc.setTextColor(vMeta.hexText[0], vMeta.hexText[1], vMeta.hexText[2]);
     doc.setFont('helvetica', 'bold');
-    doc.text(pdfSafe(vMeta.shortLabel), cx + 1.2, y + 4.6);
+    doc.text(pdfSafe(vMeta.shortLabel), cx + 1.0, y + 4.7);
+    doc.setFont('helvetica', 'normal');
+    cx += cols[8].w;
+
+    const bonus = r.bonus || computeBonusForRow(r, cfg);
+    const bonusText =
+      cfg.baseAmount > 0 && bonus.tier !== 'pendiente'
+        ? `${bonus.label} · $${bonus.amount.toLocaleString('es-MX')}`
+        : bonus.label;
+    doc.setTextColor(
+      bonus.tier === 'completo'
+        ? 6
+        : bonus.tier === 'sin_bono'
+        ? 159
+        : bonus.tier === 'parcial'
+        ? 146
+        : 100,
+      bonus.tier === 'completo'
+        ? 95
+        : bonus.tier === 'sin_bono'
+        ? 18
+        : bonus.tier === 'parcial'
+        ? 64
+        : 116,
+      bonus.tier === 'completo'
+        ? 70
+        : bonus.tier === 'sin_bono'
+        ? 57
+        : bonus.tier === 'parcial'
+        ? 14
+        : 139
+    );
+    doc.setFont('helvetica', 'bold');
+    doc.text(pdfSafe(bonusText).slice(0, 34), cx, y + 4.9);
     doc.setFont('helvetica', 'normal');
 
     doc.setDrawColor(226, 232, 240);
-    doc.line(margin, y + 7, pageW - margin, y + 7);
-    y += 7;
+    doc.line(margin, y + 7.5, pageW - margin, y + 7.5);
+    y += 7.5;
   });
 
   if (rows.length === 0) {

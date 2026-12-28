@@ -33,6 +33,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Upload,
@@ -44,9 +45,12 @@ import type { CampusId } from '../campusConfig';
 import { auth, googleProvider, mapFirebaseAuthError } from '../firebase';
 import { extractTextFromAcademicFile } from '../utils/academicDocExtractor';
 import {
+  DEFAULT_BONUS_CONFIG,
+  computeBonusForRow,
   exportAcademicComplianceExcel,
   exportAcademicCompliancePdf,
   type AssignmentComplianceRow,
+  type BonusConfig,
 } from '../utils/academicExport';
 import {
   MOODLE_BASE_URL,
@@ -171,6 +175,33 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
   const [filterSubject, setFilterSubject] = useState<string>('todos');
   const [filterVerdict, setFilterVerdict] = useState<string>('todos');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showBonusConfig, setShowBonusConfig] = useState(false);
+  const [bonusConfig, setBonusConfig] = useState<BonusConfig>(() => {
+    try {
+      const raw = localStorage.getItem('cbds_academic_bonus_config_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<BonusConfig>;
+        return {
+          baseAmount: typeof parsed.baseAmount === 'number' && Number.isFinite(parsed.baseAmount) ? Math.max(0, parsed.baseAmount) : DEFAULT_BONUS_CONFIG.baseAmount,
+          fullMinPct: typeof parsed.fullMinPct === 'number' && Number.isFinite(parsed.fullMinPct) ? Math.min(100, Math.max(0, parsed.fullMinPct)) : DEFAULT_BONUS_CONFIG.fullMinPct,
+          partialMinPct: typeof parsed.partialMinPct === 'number' && Number.isFinite(parsed.partialMinPct) ? Math.min(100, Math.max(0, parsed.partialMinPct)) : DEFAULT_BONUS_CONFIG.partialMinPct,
+          partialPayoutPct: typeof parsed.partialPayoutPct === 'number' && Number.isFinite(parsed.partialPayoutPct) ? Math.min(100, Math.max(0, parsed.partialPayoutPct)) : DEFAULT_BONUS_CONFIG.partialPayoutPct,
+          requireOnTimeForFull: typeof parsed.requireOnTimeForFull === 'boolean' ? parsed.requireOnTimeForFull : DEFAULT_BONUS_CONFIG.requireOnTimeForFull,
+        };
+      }
+    } catch {
+      // ignore storage read error
+    }
+    return { ...DEFAULT_BONUS_CONFIG };
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cbds_academic_bonus_config_v1', JSON.stringify(bonusConfig));
+    } catch {
+      // ignore storage write error
+    }
+  }, [bonusConfig]);
 
   // Reviews tab state
   const [reviewFilter, setReviewFilter] = useState<'todas' | 'planeaciones' | 'clases' | 'pendientes' | 'no_cumple'>('todas');
@@ -422,7 +453,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
           ? Math.round(allScores.reduce((a, b) => a + b, 0) / allScores.length)
           : -1;
 
-      return {
+      const baseRow: Omit<AssignmentComplianceRow, 'bonus'> = {
         assignment: asg,
         programTitle: programMap.get(asg.programId)?.title || 'Sin programa',
         planningCount: asgPlans.length,
@@ -433,8 +464,12 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
         overallScore,
         overallVerdict: computeVerdictFromScore(overallScore),
       };
+      return {
+        ...baseRow,
+        bonus: computeBonusForRow(baseRow, bonusConfig),
+      };
     });
-  }, [assignments, plannings, classes, programMap]);
+  }, [assignments, plannings, classes, programMap, bonusConfig]);
 
   const filterOptions = useMemo(() => {
     const teacherNames = Array.from(new Set(assignments.map((a) => a.teacherName))).sort();
@@ -1731,9 +1766,9 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
             {[
               { label: 'Prom. Planeación', value: kpis.avgPlanning >= 0 ? `${kpis.avgPlanning}%` : '—', tone: 'text-slate-900', bg: 'bg-white border-slate-200' },
               { label: 'Prom. Clases', value: kpis.avgClass >= 0 ? `${kpis.avgClass}%` : '—', tone: 'text-slate-900', bg: 'bg-white border-slate-200' },
-              { label: 'Cumplen (≥85%)', value: String(kpis.greenCount), tone: 'text-emerald-800', bg: 'bg-emerald-50 border-emerald-200' },
-              { label: 'Parcial (65–84%)', value: String(kpis.yellowCount), tone: 'text-amber-800', bg: 'bg-amber-50 border-amber-200' },
-              { label: 'No cumple (<65%)', value: String(kpis.redCount), tone: 'text-rose-800', bg: 'bg-rose-50 border-rose-200' },
+              { label: `Cumplen (≥${bonusConfig.fullMinPct}%)`, value: String(kpis.greenCount), tone: 'text-emerald-800', bg: 'bg-emerald-50 border-emerald-200' },
+              { label: `Parcial (${bonusConfig.partialMinPct}–${Math.max(bonusConfig.partialMinPct, bonusConfig.fullMinPct - 1)}%)`, value: String(kpis.yellowCount), tone: 'text-amber-800', bg: 'bg-amber-50 border-amber-200' },
+              { label: `No cumple (<${bonusConfig.partialMinPct}%)`, value: String(kpis.redCount), tone: 'text-rose-800', bg: 'bg-rose-50 border-rose-200' },
               { label: 'Puntualidad', value: kpis.onTimePct >= 0 ? `${kpis.onTimePct}%` : '—', tone: 'text-sky-900', bg: 'bg-sky-50 border-sky-200' },
             ].map((k) => (
               <div key={k.label} className={`rounded-xl border p-3.5 shadow-sm ${k.bg}`}>
@@ -1760,6 +1795,18 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setShowBonusConfig((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${
+                    showBonusConfig
+                      ? 'border-amber-400 bg-amber-50 text-amber-900'
+                      : 'border-slate-300 bg-white hover:bg-slate-50 text-slate-800'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Regla de bono</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() =>
                     exportAcademicComplianceExcel({
                       rows: filteredComplianceRows,
@@ -1767,6 +1814,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                       classes,
                       programs,
                       filterLabel: currentFilterLabel,
+                      bonusConfig,
                     })
                   }
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-xs font-semibold text-emerald-900 cursor-pointer"
@@ -1781,6 +1829,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                       rows: filteredComplianceRows,
                       filterLabel: currentFilterLabel,
                       ...kpis,
+                      bonusConfig,
                     })
                   }
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#0B243E] hover:bg-[#13365a] text-xs font-semibold text-white cursor-pointer"
@@ -1790,6 +1839,110 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                 </button>
               </div>
             </div>
+
+            {showBonusConfig && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-amber-950">
+                      Regla de bono variable por desempeño académico
+                    </p>
+                    <p className="text-[11px] text-amber-900/80">
+                      Estímulo adicional independiente del salario base (conforme al Art. 110 de la LFT). Se refleja en el tablero, Excel y Dictamen PDF.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBonusConfig({ ...DEFAULT_BONUS_CONFIG })}
+                    className="text-[11px] font-semibold text-amber-900 underline cursor-pointer"
+                  >
+                    Restablecer
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Monto base ($ MXN)
+                    <input
+                      type="number"
+                      min={0}
+                      step={50}
+                      value={bonusConfig.baseAmount}
+                      onChange={(e) =>
+                        setBonusConfig((prev) => ({
+                          ...prev,
+                          baseAmount: Math.max(0, Number(e.target.value) || 0),
+                        }))
+                      }
+                      className="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-amber-300 bg-white font-normal"
+                      placeholder="0 = solo %"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Mínimo completo (%)
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      value={bonusConfig.fullMinPct}
+                      onChange={(e) =>
+                        setBonusConfig((prev) => {
+                          const val = Math.min(100, Math.max(1, Number(e.target.value) || 85));
+                          return {
+                            ...prev,
+                            fullMinPct: val,
+                            partialMinPct: Math.min(prev.partialMinPct, val),
+                          };
+                        })
+                      }
+                      className="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-amber-300 bg-white font-normal"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Mínimo parcial (%)
+                    <input
+                      type="number"
+                      min={0}
+                      max={bonusConfig.fullMinPct}
+                      value={bonusConfig.partialMinPct}
+                      onChange={(e) =>
+                        setBonusConfig((prev) => ({
+                          ...prev,
+                          partialMinPct: Math.min(prev.fullMinPct, Math.max(0, Number(e.target.value) || 0)),
+                        }))
+                      }
+                      className="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-amber-300 bg-white font-normal"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-slate-700">
+                    Pago parcial (%)
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={bonusConfig.partialPayoutPct}
+                      onChange={(e) =>
+                        setBonusConfig((prev) => ({
+                          ...prev,
+                          partialPayoutPct: Math.min(100, Math.max(0, Number(e.target.value) || 0)),
+                        }))
+                      }
+                      className="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-amber-300 bg-white font-normal"
+                    />
+                  </label>
+                </div>
+                <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={bonusConfig.requireOnTimeForFull}
+                    onChange={(e) =>
+                      setBonusConfig((prev) => ({ ...prev, requireOnTimeForFull: e.target.checked }))
+                    }
+                    className="rounded border-amber-400 text-[#0B243E]"
+                  />
+                  <span>Exigir puntualidad 100% en entregas para otorgar bono completo</span>
+                </label>
+              </div>
+            )}
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
               <select
@@ -1869,12 +2022,14 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                       <th className="py-3 px-3 text-center">Clase vs Planeación</th>
                       <th className="py-3 px-3 text-center">Entregas</th>
                       <th className="py-3 px-3 text-center">Puntualidad</th>
-                      <th className="py-3 px-4 text-center">Semáforo</th>
+                      <th className="py-3 px-3 text-center">Semáforo</th>
+                      <th className="py-3 px-4 text-center">Estatus de Bono</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
                     {filteredComplianceRows.map((row) => {
                       const vMeta = getVerdictMeta(row.overallVerdict);
+                      const bonus = row.bonus || computeBonusForRow(row, bonusConfig);
                       return (
                         <tr key={row.assignment.id} className="hover:bg-slate-50/80">
                           <td className="py-3 px-4">
@@ -1937,13 +2092,28 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                           <td className="py-3 px-3 text-center font-semibold text-slate-800">
                             {row.onTimePct >= 0 ? `${row.onTimePct}%` : '—'}
                           </td>
-                          <td className="py-3 px-4 text-center">
+                          <td className="py-3 px-3 text-center">
                             <span
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-bold ${vMeta.badgeClass}`}
                             >
                               <span className={`w-2 h-2 rounded-full ${vMeta.dotClass}`} />
                               {row.overallScore >= 0 ? `${row.overallScore}% · ${vMeta.shortLabel}` : 'Pendiente'}
                             </span>
+                          </td>
+                          <td className="py-3 px-4 text-center max-w-[230px]">
+                            <div className="flex flex-col items-center gap-1">
+                              <span
+                                className={`inline-flex items-center px-2.5 py-1 rounded-full border text-[11px] font-bold whitespace-nowrap ${bonus.badgeClass}`}
+                              >
+                                {bonus.label}
+                                {bonusConfig.baseAmount > 0 && bonus.tier !== 'pendiente'
+                                  ? ` · $${bonus.amount.toLocaleString('es-MX')}`
+                                  : ''}
+                              </span>
+                              <span className="text-[10px] leading-snug text-slate-500 text-center">
+                                {bonus.reason}
+                              </span>
+                            </div>
                           </td>
                         </tr>
                       );

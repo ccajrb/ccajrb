@@ -254,6 +254,16 @@ export function buildDefaultSchoolClauses(data: SchoolContractData): SchoolContr
           '“EL PATRÓN” pagará a “EL TRABAJADOR” un salario mensual bruto de {{MONTO_BRUTO}} ({{MONTO_LETRA}}), equivalente a un salario diario de {{SALARIO_DIARIO}}, cubierto de manera {{PERIODICIDAD}} los días {{DIAS_PAGO}} mediante {{METODO_PAGO_TXT}}. El salario ya incluye el pago proporcional del séptimo día de descanso. “EL PATRÓN” efectuará las retenciones legales aplicables (ISR e IMSS) y expedirá el recibo CFDI de nómina correspondiente.',
       },
       {
+        id: 'bono_academico',
+        title: 'Bono variable de desempeño académico (planeación y clase diaria)',
+        enabled: true,
+        body:
+          'Adicional e independiente al salario base pactado, y sin constituir descuento salarial alguno conforme al artículo 110 de la Ley Federal del Trabajo, “EL PATRÓN” podrá otorgar a “EL TRABAJADOR” un estímulo o bono variable por productividad académica sujeto al cumplimiento verificable en el Sistema de Control Académico de las siguientes metas en cada periodo: ' +
+          'a) Elaborar y cargar puntualmente su planeación didáctica con al menos 85% de coincidencia frente al programa oficial de estudios (SEP/MCCEMS) y los tiempos asignados; ' +
+          'b) Desarrollar e impartir su clase diaria con al menos 85% de coincidencia frente a su planeación vinculada, incluyendo explicación clara, ejercicios y actividades. ' +
+          'Si el porcentaje obtenido se ubica entre 65% y 84% o existe retraso en la entrega, podrá otorgarse un estímulo parcial o un plazo breve de corrección y reenvío; si el cumplimiento es menor al 65% o no se realiza la entrega del periodo, no se devengará el bono variable correspondiente a dicho periodo, dejando a salvo en todo momento el pago íntegro del salario base y prestaciones de ley.',
+      },
+      {
         id: 'prestaciones',
         title: 'Prestaciones de ley (Vacaciones Dignas, prima vacacional y aguinaldo)',
         enabled: true,
