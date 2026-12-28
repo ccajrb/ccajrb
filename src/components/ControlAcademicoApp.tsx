@@ -54,6 +54,7 @@ import {
   WEEKDAY_OPTIONS,
   analyzeClassApi,
   analyzePlanningApi,
+  buildComplianceObservation,
   buildComplianceWarning,
   computeVerdictFromScore,
   createAcademicClass,
@@ -913,10 +914,21 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
       });
       await updateAcademicPlanningAnalysis(plan.id, result);
       if (authCtx) await loadAllData(authCtx);
-      const warn = buildComplianceWarning('planning', result.score);
+      const warn = buildComplianceWarning('planning', result.score, 85, {
+        missingTopics: result.missingTopics,
+        timeNotes: result.outOfOrderNotes,
+        hasExercises: result.hasExercises,
+        hasActivities: result.hasActivities,
+      });
       showToast(
         warn ? 'info' : 'success',
-        warn || `Planeación evaluada: ${result.score}% (${getVerdictMeta(result.verdict).shortLabel}).`
+        warn ||
+          buildComplianceObservation('planning', result.score, {
+            missingTopics: result.missingTopics,
+            timeNotes: result.outOfOrderNotes,
+            hasExercises: result.hasExercises,
+            hasActivities: result.hasActivities,
+          })
       );
       setExpandedReviewId(`p_${plan.id}`);
     } catch (err) {
@@ -945,9 +957,19 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
       });
       await updateAcademicClassAnalysis(cls.id, result);
       if (authCtx) await loadAllData(authCtx);
+      const warn = buildComplianceWarning('class', result.score, 85, {
+        missingTopics: result.missingTopics,
+        hasExercises: result.hasExercises,
+        hasActivities: result.hasActivities,
+      });
       showToast(
-        'success',
-        `Clase diaria evaluada: ${result.score}% (${getVerdictMeta(result.verdict).shortLabel}).`
+        warn ? 'info' : 'success',
+        warn ||
+          buildComplianceObservation('class', result.score, {
+            missingTopics: result.missingTopics,
+            hasExercises: result.hasExercises,
+            hasActivities: result.hasActivities,
+          })
       );
       setExpandedReviewId(`c_${cls.id}`);
     } catch (err) {
@@ -1068,7 +1090,13 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
             topicsSummary: program.topicsSummary,
           });
           await updateAcademicPlanningAnalysis(targetId, result);
-          const warning = buildComplianceWarning('planning', result.score);
+          const plDetails = {
+            missingTopics: result.missingTopics,
+            timeNotes: result.outOfOrderNotes,
+            hasExercises: result.hasExercises,
+            hasActivities: result.hasActivities,
+          };
+          const warning = buildComplianceWarning('planning', result.score, 85, plDetails);
           setLastPlanningFeedback({
             score: result.score,
             summary: result.summary,
@@ -1078,7 +1106,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
           });
           showToast(
             warning ? 'info' : 'success',
-            warning || `Planeación aprobada: ${result.score}% de coincidencia.`
+            warning || buildComplianceObservation('planning', result.score, plDetails)
           );
         } catch {
           setLastPlanningFeedback({
@@ -1192,7 +1220,12 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
             title: clTitle.trim(),
           });
           await updateAcademicClassAnalysis(targetId, result);
-          const warning = buildComplianceWarning('class', result.score);
+          const clDetails = {
+            missingTopics: result.missingTopics,
+            hasExercises: result.hasExercises,
+            hasActivities: result.hasActivities,
+          };
+          const warning = buildComplianceWarning('class', result.score, 85, clDetails);
           setLastClassFeedback({
             score: result.score,
             summary: result.summary,
@@ -1201,7 +1234,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
           });
           showToast(
             warning ? 'info' : 'success',
-            warning || `Clase diaria aprobada: ${result.score}% de coincidencia.`
+            warning || buildComplianceObservation('class', result.score, clDetails)
           );
         } catch {
           setLastClassFeedback({
@@ -2739,9 +2772,30 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                       <div className="border-t border-slate-100 bg-slate-50/70 p-4 space-y-4">
                         {item.data.aiSummary ? (
                           <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
-                            <p className="text-xs font-bold text-slate-800">
-                              Dictamen automático ({item.data.aiScore}%)
+                            <p className="text-xs font-bold text-slate-900">
+                              Dictamen automático · Cumple con el {item.data.aiScore}%
                             </p>
+                            <div
+                              className={`rounded-lg border px-3 py-2 text-xs font-semibold ${
+                                item.data.aiScore < 85
+                                  ? 'bg-rose-50 border-rose-200 text-rose-900'
+                                  : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                              }`}
+                            >
+                              {buildComplianceObservation(
+                                item.kind,
+                                item.data.aiScore,
+                                {
+                                  missingTopics: item.data.aiMissingTopics,
+                                  timeNotes:
+                                    item.kind === 'planning'
+                                      ? item.data.aiOutOfOrderNotes
+                                      : undefined,
+                                  hasExercises: item.data.aiHasExercises,
+                                  hasActivities: item.data.aiHasActivities,
+                                }
+                              )}
+                            </div>
                             <p className="text-xs text-slate-700 leading-relaxed">
                               {item.data.aiSummary}
                             </p>
@@ -3378,7 +3432,18 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               plannings.map((p) => {
                 const score = getEffectiveScore(p);
                 const vMeta = getVerdictMeta(getEffectiveVerdict(p));
-                const warning = buildComplianceWarning('planning', score);
+                const warning = buildComplianceWarning('planning', score, 85, {
+                  missingTopics: p.aiMissingTopics,
+                  timeNotes: p.aiOutOfOrderNotes,
+                  hasExercises: p.aiHasExercises,
+                  hasActivities: p.aiHasActivities,
+                });
+                const observation = buildComplianceObservation('planning', score, {
+                  missingTopics: p.aiMissingTopics,
+                  timeNotes: p.aiOutOfOrderNotes,
+                  hasExercises: p.aiHasExercises,
+                  hasActivities: p.aiHasActivities,
+                });
                 return (
                   <div key={p.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3420,6 +3485,11 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                       </div>
                     )}
 
+                    {!warning && score >= 0 && observation && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900 font-semibold">
+                        {observation}
+                      </div>
+                    )}
                     {p.aiSummary && <p className="text-xs text-slate-700">{p.aiSummary}</p>}
                     {p.aiOutOfOrderNotes && (
                       <p className="text-[11px] bg-slate-50 border border-slate-200 rounded-lg p-2 text-slate-700">
@@ -3671,7 +3741,16 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               classes.map((c) => {
                 const score = getEffectiveScore(c);
                 const vMeta = getVerdictMeta(getEffectiveVerdict(c));
-                const warning = buildComplianceWarning('class', score);
+                const warning = buildComplianceWarning('class', score, 85, {
+                  missingTopics: c.aiMissingTopics,
+                  hasExercises: c.aiHasExercises,
+                  hasActivities: c.aiHasActivities,
+                });
+                const observation = buildComplianceObservation('class', score, {
+                  missingTopics: c.aiMissingTopics,
+                  hasExercises: c.aiHasExercises,
+                  hasActivities: c.aiHasActivities,
+                });
                 return (
                   <div key={c.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -3713,6 +3792,11 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                       </div>
                     )}
 
+                    {!warning && score >= 0 && observation && (
+                      <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-900 font-semibold">
+                        {observation}
+                      </div>
+                    )}
                     {c.aiSummary && <p className="text-xs text-slate-700">{c.aiSummary}</p>}
                     {c.aiMissingTopics.length > 0 && (
                       <div className="text-[11px] text-rose-800">

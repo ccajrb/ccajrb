@@ -242,7 +242,7 @@ export function registerAcademicAiRoutes(app: Express): void {
       const interaction = await ai.interactions.create({
         model: MODEL_NAME,
         system_instruction:
-          'Eres un evaluador académico estricto pero justo de bachillerato (Nueva Escuela Mexicana / MCCEMS). Compara la PLANEACIÓN del docente contra: (1) el PROGRAMA DE ESTUDIOS oficial y (2) los TIEMPOS destinados para planear (fechas, días de clase y sesiones por semana). Evalúa de 0 a 100 la coincidencia temática y la congruencia de tiempos considerando que el docente puede usar sinónimos válidos o abarcar solo la parte correspondiente al periodo (si la planeación es diaria/semanal/mensual, evalúa que sus temas SÍ pertenezcan al programa, estén en secuencia lógica, los tiempos alcancen para cubrirlos y tengan ejercicios/actividades; no penalices por no incluir todo el semestre en una sola semana). Si es semestral, exige cobertura amplia y calendarización realista. En outOfOrderNotes detalla observaciones sobre tiempos, fechas o secuencia. Responde únicamente en español y con JSON válido según el esquema.',
+          'Eres un evaluador académico estricto pero justo de bachillerato (Nueva Escuela Mexicana / MCCEMS). Compara la PLANEACIÓN del docente contra: (1) el PROGRAMA DE ESTUDIOS oficial y (2) los TIEMPOS destinados para planear (fechas, días de clase y sesiones por semana). Evalúa de 0 a 100 la coincidencia temática y la congruencia de tiempos considerando que el docente puede usar sinónimos válidos o abarcar solo la parte correspondiente al periodo (si la planeación es diaria/semanal/mensual, evalúa que sus temas SÍ pertenezcan al programa, estén en secuencia lógica, los tiempos alcancen para cubrirlos y tengan ejercicios/actividades; no penalices por no incluir todo el semestre en una sola semana). Si es semestral, exige cobertura amplia y calendarización realista. En summary comienza siempre indicando "Cumple con el X%..." y especifica claramente en qué NO cumple (temas faltantes, errores de tiempos/fechas/secuencia, ausencia de ejercicios o actividades). En outOfOrderNotes detalla observaciones sobre tiempos, fechas o secuencia. Responde únicamente en español y con JSON válido según el esquema.',
         input: [
           `Materia: ${subject || 'No especificada'}`,
           `Tipo de planeación: ${periodType}`,
@@ -269,7 +269,7 @@ export function registerAcademicAiRoutes(app: Express): void {
               },
               summary: {
                 type: 'string',
-                description: 'Dictamen ejecutivo claro de 2 a 4 oraciones.',
+                description: 'Dictamen ejecutivo claro de 2 a 4 oraciones que inicie con "Cumple con el X%" y detalle en qué NO cumple.',
               },
               coveredTopics: {
                 type: 'array',
@@ -381,7 +381,7 @@ export function registerAcademicAiRoutes(app: Express): void {
       const interaction = await ai.interactions.create({
         model: MODEL_NAME,
         system_instruction:
-          'Eres un supervisor académico de bachillerato. Evalúa la CLASE DIARIA desarrollada por el docente comparándola principalmente contra su PLANEACIÓN correspondiente para esa fecha o semana (y apóyate en el programa oficial si existe). Determina de 0 a 100 el porcentaje de coincidencia: ¿abordó el tema planeado?, ¿el nivel de explicación sirve para que un alumno repase solo?, ¿incluye ejercicios y actividades prácticas acordes a lo planeado? Responde únicamente en español y en JSON válido.',
+          'Eres un supervisor académico de bachillerato. Evalúa la CLASE DIARIA desarrollada por el docente comparándola principalmente contra su PLANEACIÓN correspondiente para esa fecha o semana (y apóyate en el programa oficial si existe). Determina de 0 a 100 el porcentaje de coincidencia: ¿abordó el tema planeado?, ¿el nivel de explicación sirve para que un alumno repase solo?, ¿incluye ejercicios y actividades prácticas acordes a lo planeado? En summary comienza siempre indicando "Cumple con el X%..." y especifica claramente en qué NO cumple (puntos planeados omitidos, falta de explicación clara, ejercicios o actividades). Responde únicamente en español y en JSON válido.',
         input: [
           `Materia: ${subject || 'No especificada'}`,
           `Fecha de la clase: ${classDate || 'No especificada'}`,
@@ -404,7 +404,7 @@ export function registerAcademicAiRoutes(app: Express): void {
               },
               summary: {
                 type: 'string',
-                description: 'Dictamen claro de 2 a 4 oraciones evaluando alineación y utilidad para repaso del alumno.',
+                description: 'Dictamen claro de 2 a 4 oraciones que inicie con "Cumple con el X%", especifique en qué NO cumple y evalúe utilidad para repaso del alumno.',
               },
               matchedTopics: {
                 type: 'array',

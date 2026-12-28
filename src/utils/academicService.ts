@@ -1154,17 +1154,69 @@ export async function extractProgramTopicsApi(input: {
   return normalizeStringList(res.topics, 60, 180);
 }
 
+export interface ComplianceDetails {
+  missingTopics?: string[];
+  timeNotes?: string;
+  hasExercises?: boolean;
+  hasActivities?: boolean;
+}
+
+function formatUnmetReasons(details?: ComplianceDetails): string[] {
+  if (!details) return [];
+  const reasons: string[] = [];
+  if (details.missingTopics && details.missingTopics.length > 0) {
+    const shown = details.missingTopics.slice(0, 6).join(', ');
+    const extra =
+      details.missingTopics.length > 6
+        ? ` y ${details.missingTopics.length - 6} tema(s) más`
+        : '';
+    reasons.push(`temas o puntos faltantes (${shown}${extra})`);
+  }
+  if (details.timeNotes && details.timeNotes.trim().length > 0) {
+    reasons.push(`tiempos/secuencia (${details.timeNotes.trim()})`);
+  }
+  if (details.hasExercises === false) {
+    reasons.push('falta de ejercicios o ejemplos prácticos');
+  }
+  if (details.hasActivities === false) {
+    reasons.push('falta de actividades didácticas o tareas');
+  }
+  return reasons;
+}
+
+export function buildComplianceObservation(
+  kind: 'planning' | 'class',
+  score: number,
+  details?: ComplianceDetails
+): string {
+  if (score < 0) return '';
+  const target =
+    kind === 'planning'
+      ? 'el programa de estudios y los tiempos destinados'
+      : 'lo planeado';
+  const reasons = formatUnmetReasons(details);
+  if (score >= 100 && reasons.length === 0) {
+    return `Cumple con el 100% frente a ${target}. No se detectaron incumplimientos.`;
+  }
+  const missing = Math.max(0, 100 - score);
+  if (reasons.length > 0) {
+    return `Cumple con el ${score}% frente a ${target} (falta ${missing}%). No cumple en: ${reasons.join('; ')}.`;
+  }
+  return `Cumple con el ${score}% frente a ${target}${missing > 0 ? ` (falta ${missing}% por reforzar)` : ''}.`;
+}
+
 export function buildComplianceWarning(
   kind: 'planning' | 'class',
   score: number,
-  threshold = 85
+  threshold = 85,
+  details?: ComplianceDetails
 ): string | null {
   if (score < 0 || score >= threshold) return null;
-  const missing = Math.max(0, 100 - score);
+  const observation = buildComplianceObservation(kind, score, details);
   if (kind === 'planning') {
-    return `Atención: a tu planeación le falta ${missing}% de coincidencia (obtuviste ${score}% frente al programa de estudios y los tiempos destinados). Por favor revisa las observaciones, corrige y vuelve a subir tu planeación.`;
+    return `${observation} Atención: revisa los puntos señalados, corrige y vuelve a subir tu planeación.`;
   }
-  return `Atención: a tu clase diaria le falta ${missing}% de coincidencia (obtuviste ${score}% frente a lo planeado). Por favor revisa los puntos faltantes, corrige y vuelve a subir tu clase diaria.`;
+  return `${observation} Atención: revisa los puntos señalados, corrige y vuelve a subir tu clase diaria.`;
 }
 
 export async function analyzePlanningApi(input: {
