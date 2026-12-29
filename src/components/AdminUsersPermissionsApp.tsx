@@ -29,6 +29,7 @@ import {
   type AdminModuleId,
   type StaffPermissionRecord,
 } from '../utils/staffPermissionsService';
+import { StaffBulkImportPanel } from './StaffBulkImportPanel';
 
 interface AdminUsersPermissionsAppProps {
   adminUid: string;
@@ -258,6 +259,20 @@ export const AdminUsersPermissionsApp: React.FC<AdminUsersPermissionsAppProps> =
           </button>
         </div>
       )}
+
+      <StaffBulkImportPanel
+        adminUid={adminUid}
+        defaultCampus="saltillo"
+        programs={[]}
+        existingTeachers={users.map((u) => ({
+          uid: u.uid,
+          email: u.email,
+          fullName: u.fullName,
+        }))}
+        onCompleted={loadAll}
+        title="Carga masiva de Personal (Maestros, Secretarias, Asesores, Admin)"
+        compact
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Create Staff Form */}

@@ -50,6 +50,11 @@ import {
   extractTextFromAcademicFile,
   extractTextFromCameraImage,
 } from '../utils/academicDocExtractor';
+import { StaffBulkImportPanel } from './StaffBulkImportPanel';
+import {
+  loadTeacherProfilesMap,
+  normalizeSemesterNumber,
+} from '../utils/staffBulkImport';
 import {
   DEFAULT_BONUS_CONFIG,
   computeBonusForRow,
@@ -3116,7 +3121,23 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
       {/* ADMIN VIEW 3: MAESTROS Y GRUPOS (+ Moodle URL)                    */}
       {/* ================================================================= */}
       {isAdmin && adminViewMode === 'admin' && adminTab === 'teachers' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="space-y-5">
+          <StaffBulkImportPanel
+            adminUid={authCtx.uid}
+            defaultCampus={asgCampus}
+            programs={programs}
+            existingTeachers={teachers.map((t) => ({
+              uid: t.uid,
+              email: t.email,
+              fullName: t.fullName,
+            }))}
+            onCompleted={async () => {
+              await loadAllData(authCtx);
+            }}
+            title="Subir grupo de Maestros y Personal (con orden automático por Perfil, Semestre y Materia)"
+          />
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Left: Create Teacher + Assign Group */}
           <div className="lg:col-span-5 space-y-5">
             <form
@@ -3342,31 +3363,54 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                 <p className="text-xs text-slate-500">Aún no hay docentes dados de alta.</p>
               ) : (
                 <div className="divide-y divide-slate-100">
-                  {teachers.map((t) => (
-                    <div key={t.uid} className="py-2.5 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-slate-900 truncate">{t.fullName}</p>
-                        <p className="text-[11px] text-slate-500 truncate">
-                          {t.email} · {campusName(t.campus)}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (!authCtx) return;
-                          await toggleTeacherActive(t.uid, !t.active);
-                          await loadAllData(authCtx);
-                        }}
-                        className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
-                          t.active
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                            : 'bg-slate-100 border-slate-300 text-slate-600'
-                        }`}
-                      >
-                        {t.active ? 'Activo' : 'Suspendido'}
-                      </button>
-                    </div>
-                  ))}
+                  {(() => {
+                    const profMap = loadTeacherProfilesMap();
+                    return [...teachers]
+                      .sort((a, b) => {
+                        const pa = profMap[a.uid]?.profile || profMap[a.email.toLowerCase()]?.profile || 'zzz';
+                        const pb = profMap[b.uid]?.profile || profMap[b.email.toLowerCase()]?.profile || 'zzz';
+                        const cmp = pa.localeCompare(pb, 'es');
+                        return cmp !== 0 ? cmp : a.fullName.localeCompare(b.fullName, 'es');
+                      })
+                      .map((t) => {
+                        const prof =
+                          profMap[t.uid]?.profile ||
+                          profMap[t.email.toLowerCase()]?.profile ||
+                          '';
+                        return (
+                          <div key={t.uid} className="py-2.5 flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="text-xs font-bold text-slate-900 truncate">{t.fullName}</p>
+                                {prof && (
+                                  <span className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-800">
+                                    {prof}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {t.email} · {campusName(t.campus)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (!authCtx) return;
+                                await toggleTeacherActive(t.uid, !t.active);
+                                await loadAllData(authCtx);
+                              }}
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                                t.active
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                  : 'bg-slate-100 border-slate-300 text-slate-600'
+                              }`}
+                            >
+                              {t.active ? 'Activo' : 'Suspendido'}
+                            </button>
+                          </div>
+                        );
+                      });
+                  })()}
                 </div>
               )}
             </div>
@@ -3379,19 +3423,53 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                 <p className="text-xs text-slate-500">Sin grupos asignados todavía.</p>
               ) : (
                 <div className="space-y-2.5">
-                  {assignments.map((a) => (
-                    <div
-                      key={a.id}
-                      className="rounded-xl border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0 space-y-0.5">
-                        <p className="text-xs font-bold text-slate-900">
-                          {a.groupName} · {a.subject} — {a.teacherName}
-                        </p>
-                        <p className="text-[11px] text-slate-500">
-                          {campusName(a.campus)} · {a.scheduleDays.join(', ')} ({a.expectedWeeklyClasses}/sem)
-                          {a.moodleCourseName ? ` · Moodle: ${a.moodleCourseName}` : ''}
-                        </p>
+                  {(() => {
+                    const profMap = loadTeacherProfilesMap();
+                    return [...assignments]
+                      .sort((a, b) => {
+                        const pa = profMap[a.teacherUid]?.profile || profMap[a.teacherEmail.toLowerCase()]?.profile || 'zzz';
+                        const pb = profMap[b.teacherUid]?.profile || profMap[b.teacherEmail.toLowerCase()]?.profile || 'zzz';
+                        const tCmp = a.teacherName.localeCompare(b.teacherName, 'es');
+                        if (tCmp !== 0) return tCmp;
+                        const pCmp = pa.localeCompare(pb, 'es');
+                        if (pCmp !== 0) return pCmp;
+                        const sCmp = normalizeSemesterNumber(a.semester) - normalizeSemesterNumber(b.semester);
+                        if (sCmp !== 0) return sCmp;
+                        return a.subject.localeCompare(b.subject, 'es');
+                      })
+                      .map((a) => {
+                        const prof =
+                          profMap[a.teacherUid]?.profile ||
+                          profMap[a.teacherEmail.toLowerCase()]?.profile ||
+                          '';
+                        return (
+                          <div
+                            key={a.id}
+                            className="rounded-xl border border-slate-200 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="text-xs font-bold text-slate-900">
+                                  {a.teacherName}
+                                </p>
+                                {prof && (
+                                  <span className="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-[10px] font-semibold text-indigo-800">
+                                    {prof}
+                                  </span>
+                                )}
+                                {a.semester && (
+                                  <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200 text-[10px] font-semibold text-sky-800">
+                                    {a.semester}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs font-semibold text-slate-700">
+                                {a.subject} · {a.groupName}
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                {campusName(a.campus)} · {a.scheduleDays.join(', ')} ({a.expectedWeeklyClasses}/sem)
+                                {a.moodleCourseName ? ` · Moodle: ${a.moodleCourseName}` : ''}
+                              </p>
                         {a.moodleCourseUrl && isSafeHttpUrl(a.moodleCourseUrl) && (
                           <a
                             href={a.moodleCourseUrl}
@@ -3438,10 +3516,13 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                         </button>
                       </div>
                     </div>
-                  ))}
+                        );
+                      });
+                  })()}
                 </div>
               )}
             </div>
+          </div>
           </div>
         </div>
       )}

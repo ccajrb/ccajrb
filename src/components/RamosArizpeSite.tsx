@@ -48,6 +48,7 @@ interface RamosArizpeSiteProps {
   onOpenInfoModal: (topic: 'plataforma' | 'compromisos') => void;
   onScrollToRegistration: () => void;
   advisors?: AdvisorContact[];
+  visitorCount?: string;
   registrationNode: React.ReactNode;
 }
 
@@ -66,6 +67,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
   onOpenInfoModal,
   onScrollToRegistration,
   advisors = DEFAULT_ADVISOR_CONTACTS,
+  visitorCount,
   registrationNode,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -1402,7 +1404,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
             <p>
               © {new Date().getFullYear()} Colegio de Bachilleres de Ramos Arizpe (COBARA) · Manuel Acuña 102, Centro.
             </p>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-4">
               <span className="inline-flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-[#DDC9A3]" />
                 <span>Plan 2 años</span>
@@ -1416,6 +1418,15 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
               >
                 Atención: {primaryAdvisor.display}
               </a>
+              <span aria-hidden="true">·</span>
+              <div className="inline-flex items-center gap-2 font-mono tabular-nums">
+                <span className="text-[11px] uppercase tracking-wider text-[#C5D3CF]">
+                  VISITAS:
+                </span>
+                <span className="px-2 py-0.5 rounded border border-[#DDC9A3]/40 bg-white/10 text-[#DDC9A3] font-bold tracking-widest">
+                  {visitorCount || campus.visitorsCount}
+                </span>
+              </div>
             </div>
           </div>
         </div>

@@ -1263,6 +1263,16 @@
         "positionOrService", "monthlyAmount", "startDate", "endDate",
         "payloadJson", "updatedByUid", "updatedByName", "createdAt", "updatedAt"
       ]
+    },
+    "SiteVisitStat": {
+      "title": "SiteVisitStat",
+      "description": "Public atomic visit counter for each campus website (Saltillo and Ramos Arizpe).",
+      "type": "object",
+      "properties": {
+        "count": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["count", "updatedAt"]
     }
   },
   "firestore": {
@@ -1389,6 +1399,10 @@
     "/schoolContracts/{contractId}": {
       "schema": { "$ref": "#/entities/SchoolContract" },
       "description": "Employment (LFT) and independent services contracts for both Saltillo and Ramos Arizpe campuses."
+    },
+    "/siteStats/{statId}": {
+      "schema": { "$ref": "#/entities/SiteVisitStat" },
+      "description": "Public per-campus visit counters incremented strictly by +1."
     }
   }
 }

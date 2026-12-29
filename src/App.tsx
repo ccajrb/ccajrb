@@ -24,6 +24,7 @@ import {
   fetchPublicAdvisors,
   fetchPublicCampusOverrides,
   fetchPublicPricing,
+  recordAndFetchCampusVisits,
 } from './utils/controlEscolarFirebase';
 
 export default function App() {
@@ -38,8 +39,13 @@ export default function App() {
   );
   const [advisors, setAdvisors] = useState<AdvisorContact[]>(DEFAULT_ADVISOR_CONTACTS);
   const [campusOverrides, setCampusOverrides] = useState<CampusOverridesMap>({});
+  const [liveVisitors, setLiveVisitors] = useState<Record<CampusId, string>>({
+    saltillo: CAMPUSES.saltillo.visitorsCount,
+    'ramos-arizpe': CAMPUSES['ramos-arizpe'].visitorsCount,
+  });
 
   const campus = applyCampusOverride(CAMPUSES[campusId], campusOverrides[campusId]);
+  const activeVisitorCount = liveVisitors[campusId] || campus.visitorsCount;
 
   useEffect(() => {
     const onPopState = () => {
@@ -95,6 +101,21 @@ export default function App() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    recordAndFetchCampusVisits(campusId)
+      .then((formatted) => {
+        if (!active || !formatted) return;
+        setLiveVisitors((prev) =>
+          prev[campusId] === formatted ? prev : { ...prev, [campusId]: formatted }
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [campusId]);
 
   const handleToggleSpecialty = (id: string) => {
     setSelectedSpecialtyIds((prev) => {
@@ -189,6 +210,7 @@ export default function App() {
           onOpenInfoModal={(topic) => setActiveModal({ type: 'info', topic })}
           onScrollToRegistration={scrollToApplicantRegistration}
           advisors={advisors}
+          visitorCount={activeVisitorCount}
           registrationNode={registrationNode}
         />
         {sharedOverlays}
@@ -250,7 +272,7 @@ export default function App() {
           onOpenPayment={() => setActiveModal({ type: 'payment' })}
           onOpenRegister={scrollToApplicantRegistration}
           onOpenInfoModal={(topic) => setActiveModal({ type: 'info', topic })}
-          visitorCount={campus.visitorsCount}
+          visitorCount={activeVisitorCount}
           advisors={advisors}
         />
       </div>

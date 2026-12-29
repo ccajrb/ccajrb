@@ -7,6 +7,7 @@ import {
   limit,
   orderBy,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -837,3 +838,82 @@ export async function fetchCloudApplicantFileBlobUrl(
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
+
+// ============================================================
+// PUBLIC LIVE VISIT COUNTER (Saltillo & Ramos Arizpe)
+// ============================================================
+
+const DEFAULT_VISIT_BASE = 180;
+
+export function formatVisitCount(count: number): string {
+  const safe = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : DEFAULT_VISIT_BASE;
+  return String(safe).padStart(4, '0');
+}
+
+export async function recordAndFetchCampusVisits(campusId: CampusId): Promise<string> {
+  const statId = campusId === 'ramos-arizpe' ? 'visits_ramos_arizpe' : 'visits_saltillo';
+  const sessionKey = `cbds_visit_counted_${campusId}_v1`;
+  const cacheKey = `cbds_visit_last_${campusId}_v1`;
+
+  let cached = DEFAULT_VISIT_BASE;
+  try {
+    const raw = window.localStorage.getItem(cacheKey);
+    const parsed = raw ? Number.parseInt(raw, 10) : NaN;
+    if (Number.isFinite(parsed) && parsed >= DEFAULT_VISIT_BASE) cached = parsed;
+  } catch {
+    // ignore storage restrictions
+  }
+
+  let alreadyCounted = false;
+  try {
+    alreadyCounted = window.sessionStorage.getItem(sessionKey) === '1';
+  } catch {
+    alreadyCounted = false;
+  }
+
+  const statRef = doc(db, 'siteStats', statId);
+  try {
+    if (alreadyCounted) {
+      const snap = await getDoc(statRef);
+      const count = snap.exists() ? Number(snap.data()?.count) : cached;
+      const finalCount = Number.isFinite(count) && count >= DEFAULT_VISIT_BASE ? Math.floor(count) : cached;
+      try {
+        window.localStorage.setItem(cacheKey, String(finalCount));
+      } catch {
+        // ignore
+      }
+      return formatVisitCount(finalCount);
+    }
+
+    const nextCount = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(statRef);
+      if (!snap.exists()) {
+        const initial = DEFAULT_VISIT_BASE + 1;
+        tx.set(statRef, {
+          count: initial,
+          updatedAt: serverTimestamp(),
+        });
+        return initial;
+      }
+      const current = Number(snap.data()?.count);
+      const base = Number.isFinite(current) && current >= DEFAULT_VISIT_BASE ? Math.floor(current) : DEFAULT_VISIT_BASE;
+      const updated = base + 1;
+      tx.update(statRef, {
+        count: updated,
+        updatedAt: serverTimestamp(),
+      });
+      return updated;
+    });
+
+    try {
+      window.sessionStorage.setItem(sessionKey, '1');
+      window.localStorage.setItem(cacheKey, String(nextCount));
+    } catch {
+      // ignore
+    }
+    return formatVisitCount(nextCount);
+  } catch {
+    return formatVisitCount(cached);
+  }
+}
+

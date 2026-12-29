@@ -258,6 +258,16 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
+    function isValidSiteVisitStat(data) {
+      return data.keys().hasAll(['count', 'updatedAt']) &&
+        data.keys().hasOnly(['count', 'updatedAt']) &&
+        data.count is int &&
+        data.count >= 180 &&
+        data.count <= 100000000 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
     function isValidCampusOverrideDoc(data) {
       return data.keys().hasAll(['updatedBy', 'updatedAt']) &&
         data.keys().hasOnly([
@@ -1091,6 +1101,23 @@ service cloud.firestore {
         (configId == 'pricing' && isValidSitePricingConfig(incoming())) ||
         (configId == 'advisors' && isValidSiteAdvisorsConfig(incoming()))
       );
+      allow delete: if false;
+    }
+
+    // Public atomic +1 visit counters per campus (Saltillo & Ramos Arizpe)
+    match /siteStats/{statId} {
+      allow get: if isValidId(statId) && statId in ['visits_saltillo', 'visits_ramos_arizpe'];
+      allow list: if false;
+      allow create: if isValidId(statId) &&
+        statId in ['visits_saltillo', 'visits_ramos_arizpe'] &&
+        isValidSiteVisitStat(incoming()) &&
+        incoming().count >= 180 &&
+        incoming().count <= 181;
+      allow update: if isValidId(statId) &&
+        statId in ['visits_saltillo', 'visits_ramos_arizpe'] &&
+        isValidSiteVisitStat(incoming()) &&
+        incoming().count == existing().count + 1 &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']);
       allow delete: if false;
     }
 
