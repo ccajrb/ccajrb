@@ -269,6 +269,12 @@ function normalizeWaPhone(raw: string): string {
   return digits;
 }
 
+interface AlertWhatsappContact {
+  id: string;
+  label: string;
+  phone: string;
+}
+
 function buildWhatsAppAlertUrl(phoneRaw: string, message: string): string {
   const cleanPhone = normalizeWaPhone(phoneRaw);
   const encoded = encodeURIComponent(message);
@@ -314,13 +320,39 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
   const [filterVerdict, setFilterVerdict] = useState<string>('todos');
   const [searchQuery, setSearchQuery] = useState('');
   const [showBonusConfig, setShowBonusConfig] = useState(false);
-  const [alertWhatsapp, setAlertWhatsapp] = useState<string>(() => {
+  const [alertWhatsapps, setAlertWhatsapps] = useState<AlertWhatsappContact[]>(() => {
     try {
-      return localStorage.getItem('cbds_academic_alert_whatsapp_v1') || '';
+      const savedList = localStorage.getItem('cbds_academic_alert_whatsapps_v1');
+      if (savedList) {
+        const parsed = JSON.parse(savedList) as unknown;
+        if (Array.isArray(parsed)) {
+          return parsed
+            .filter(
+              (item): item is AlertWhatsappContact =>
+                Boolean(item) &&
+                typeof item === 'object' &&
+                typeof (item as AlertWhatsappContact).phone === 'string' &&
+                normalizeWaPhone((item as AlertWhatsappContact).phone).length >= 10
+            )
+            .map((item, idx) => ({
+              id: typeof item.id === 'string' && item.id ? item.id : `wa_${idx}_${Date.now()}`,
+              label: typeof item.label === 'string' && item.label.trim() ? item.label.trim() : `Número ${idx + 1}`,
+              phone: item.phone.trim(),
+            }));
+        }
+      }
+      const legacy = (localStorage.getItem('cbds_academic_alert_whatsapp_v1') || '').trim();
+      if (legacy && normalizeWaPhone(legacy).length >= 10) {
+        return [{ id: 'wa_legacy_1', label: 'Dirección', phone: legacy }];
+      }
     } catch {
-      return '';
+      // ignore storage read error
     }
+    return [];
   });
+  const [newWaLabel, setNewWaLabel] = useState('');
+  const [newWaPhone, setNewWaPhone] = useState('');
+  const [waPickerModal, setWaPickerModal] = useState<{ title: string; message: string } | null>(null);
   const [bonusConfig, setBonusConfig] = useState<BonusConfig>(() => {
     try {
       const raw = localStorage.getItem('cbds_academic_bonus_config_v1');
@@ -350,11 +382,73 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
 
   useEffect(() => {
     try {
-      localStorage.setItem('cbds_academic_alert_whatsapp_v1', alertWhatsapp);
+      localStorage.setItem('cbds_academic_alert_whatsapps_v1', JSON.stringify(alertWhatsapps));
     } catch {
       // ignore storage write error
     }
-  }, [alertWhatsapp]);
+  }, [alertWhatsapps]);
+
+  const handleAddAlertWhatsapp = () => {
+    const cleanDigits = normalizeWaPhone(newWaPhone);
+    if (cleanDigits.length < 10) {
+      showToast('error', 'Ingresa un número de WhatsApp válido (10 dígitos).');
+      return;
+    }
+    if (alertWhatsapps.some((c) => normalizeWaPhone(c.phone) === cleanDigits)) {
+      showToast('info', 'Ese número ya está en la lista de alertas.');
+      return;
+    }
+    const label = newWaLabel.trim() || `Dirección ${alertWhatsapps.length + 1}`;
+    setAlertWhatsapps((prev) => [
+      ...prev,
+      { id: `wa_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, label, phone: newWaPhone.trim() },
+    ]);
+    setNewWaLabel('');
+    setNewWaPhone('');
+    showToast('success', `Número agregado: ${label}`);
+  };
+
+  const renderWaAlertTrigger = (params: {
+    message: string;
+    title: string;
+    label: string;
+    className: string;
+    iconClassName?: string;
+    tooltip?: string;
+  }) => {
+    const { message, title, label, className, iconClassName = 'w-3.5 h-3.5', tooltip } = params;
+    if (alertWhatsapps.length <= 1) {
+      const targetPhone = alertWhatsapps[0]?.phone || '';
+      return (
+        <a
+          href={buildWhatsAppAlertUrl(targetPhone, message)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={className}
+          title={
+            tooltip ||
+            (alertWhatsapps[0]
+              ? `Enviar por WhatsApp a ${alertWhatsapps[0].label} (${alertWhatsapps[0].phone})`
+              : 'Abrir WhatsApp con el mensaje listo')
+          }
+        >
+          <MessageCircle className={iconClassName} />
+          <span>{label}</span>
+        </a>
+      );
+    }
+    return (
+      <button
+        type="button"
+        onClick={() => setWaPickerModal({ title, message })}
+        className={`${className} cursor-pointer`}
+        title={tooltip || `Elegir destinatario (${alertWhatsapps.length} números guardados)`}
+      >
+        <MessageCircle className={iconClassName} />
+        <span>{label}</span>
+      </button>
+    );
+  };
 
   // Reviews tab state
   const [reviewFilter, setReviewFilter] = useState<'todas' | 'planeaciones' | 'clases' | 'pendientes' | 'no_cumple'>('todas');
@@ -2094,24 +2188,12 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                           })
                           .join('\n\n') +
                         (alerts.length > 15 ? `\n\n...y ${alerts.length - 15} docente(s) más.` : '');
-                  return (
-                    <a
-                      href={buildWhatsAppAlertUrl(alertWhatsapp, `${header}\n${body}`)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-xs font-bold text-white"
-                      title={
-                        alertWhatsapp
-                          ? `Enviar resumen por WhatsApp al ${alertWhatsapp}`
-                          : 'Abrir WhatsApp con el resumen de incumplimientos'
-                      }
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" />
-                      <span>
-                        Resumen WhatsApp{alerts.length > 0 ? ` (${alerts.length})` : ''}
-                      </span>
-                    </a>
-                  );
+                  return renderWaAlertTrigger({
+                    title: 'Enviar Resumen de Incumplimientos',
+                    message: `${header}\n${body}`,
+                    label: `Resumen WhatsApp${alerts.length > 0 ? ` (${alerts.length})` : ''}`,
+                    className: 'inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-xs font-bold text-white',
+                  });
                 })()}
                 <button
                   type="button"
@@ -2238,7 +2320,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                     />
                   </label>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-amber-200/80">
+                <div className="space-y-2.5 pt-2 border-t border-amber-200/80">
                   <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-800 cursor-pointer">
                     <input
                       type="checkbox"
@@ -2250,17 +2332,83 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                     />
                     <span>Exigir puntualidad 100% en entregas para otorgar bono completo</span>
                   </label>
-                  <label className="flex items-center gap-2 text-[11px] font-semibold text-emerald-950">
-                    <MessageCircle className="w-3.5 h-3.5 text-[#1fb85a] shrink-0" />
-                    <span className="whitespace-nowrap">WhatsApp de alertas (Dirección):</span>
-                    <input
-                      type="tel"
-                      value={alertWhatsapp}
-                      onChange={(e) => setAlertWhatsapp(e.target.value)}
-                      placeholder="Ej. 8441234567"
-                      className="w-36 px-2.5 py-1 text-xs rounded-lg border border-emerald-300 bg-white font-normal"
-                    />
-                  </label>
+
+                  <div className="rounded-lg border border-emerald-200 bg-white/90 p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-950">
+                        <MessageCircle className="w-3.5 h-3.5 text-[#1fb85a]" />
+                        <span>Números de WhatsApp para alertas ({alertWhatsapps.length})</span>
+                      </p>
+                      <span className="text-[10px] text-slate-500">
+                        Agrega todos los celulares de Dirección o Coordinación que recibirán avisos.
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        value={newWaLabel}
+                        onChange={(e) => setNewWaLabel(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddAlertWhatsapp();
+                          }
+                        }}
+                        placeholder="Nombre (ej. Dirección Saltillo)"
+                        className="flex-1 min-w-[150px] px-2.5 py-1.5 text-xs rounded-lg border border-emerald-300 bg-white"
+                      />
+                      <input
+                        type="tel"
+                        value={newWaPhone}
+                        onChange={(e) => setNewWaPhone(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddAlertWhatsapp();
+                          }
+                        }}
+                        placeholder="Teléfono (ej. 8441234567)"
+                        className="w-44 px-2.5 py-1.5 text-xs rounded-lg border border-emerald-300 bg-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleAddAlertWhatsapp}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-xs font-bold cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Agregar</span>
+                      </button>
+                    </div>
+
+                    {alertWhatsapps.length === 0 ? (
+                      <p className="text-[11px] text-slate-500">
+                        Aún no hay números guardados (WhatsApp te pedirá elegir contacto al enviar).
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {alertWhatsapps.map((contact) => (
+                          <span
+                            key={contact.id}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-950 font-semibold"
+                          >
+                            <span>{contact.label}:</span>
+                            <span className="font-normal">{contact.phone}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAlertWhatsapps((prev) => prev.filter((item) => item.id !== contact.id))
+                              }
+                              className="text-emerald-700 hover:text-rose-600 cursor-pointer"
+                              aria-label={`Quitar ${contact.label}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -2436,28 +2584,23 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                               </span>
                               {(bonus.tier === 'sin_bono' ||
                                 bonus.tier === 'parcial' ||
-                                (row.onTimePct >= 0 && row.onTimePct < 100)) && (
-                                <a
-                                  href={buildWhatsAppAlertUrl(
-                                    alertWhatsapp,
+                                (row.onTimePct >= 0 && row.onTimePct < 100)) &&
+                                renderWaAlertTrigger({
+                                  title: `Alertar sobre ${row.assignment.teacherName}`,
+                                  label: 'Alertar WhatsApp',
+                                  iconClassName: 'w-3 h-3',
+                                  className: 'mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#25D366] hover:bg-[#1fb85a] text-[10px] font-bold text-white',
+                                  message:
                                     `ALERTA DE CUMPLIMIENTO ACADÉMICO\n` +
-                                      `Plantel: ${campusName(row.assignment.campus)}\n` +
-                                      `Docente: ${row.assignment.teacherName}\n` +
-                                      `Grupo y materia: ${row.assignment.groupName} · ${row.assignment.subject}\n` +
-                                      `Planeación: ${row.planningAvgScore >= 0 ? `${row.planningAvgScore}%` : 'Pendiente'}\n` +
-                                      `Clase diaria: ${row.classAvgScore >= 0 ? `${row.classAvgScore}%` : 'Pendiente'}\n` +
-                                      `Puntualidad: ${row.onTimePct >= 0 ? `${row.onTimePct}%` : '-'}\n` +
-                                      `Estatus de bono: ${bonus.label}${bonusConfig.baseAmount > 0 && bonus.tier !== 'pendiente' ? ` ($${bonus.amount.toLocaleString('es-MX')})` : ''}\n` +
-                                      `Motivo: ${bonus.reason}`
-                                  )}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#25D366] hover:bg-[#1fb85a] text-[10px] font-bold text-white"
-                                >
-                                  <MessageCircle className="w-3 h-3" />
-                                  <span>Alertar WhatsApp</span>
-                                </a>
-                              )}
+                                    `Plantel: ${campusName(row.assignment.campus)}\n` +
+                                    `Docente: ${row.assignment.teacherName}\n` +
+                                    `Grupo y materia: ${row.assignment.groupName} · ${row.assignment.subject}\n` +
+                                    `Planeación: ${row.planningAvgScore >= 0 ? `${row.planningAvgScore}%` : 'Pendiente'}\n` +
+                                    `Clase diaria: ${row.classAvgScore >= 0 ? `${row.classAvgScore}%` : 'Pendiente'}\n` +
+                                    `Puntualidad: ${row.onTimePct >= 0 ? `${row.onTimePct}%` : '-'}\n` +
+                                    `Estatus de bono: ${bonus.label}${bonusConfig.baseAmount > 0 && bonus.tier !== 'pendiente' ? ` ($${bonus.amount.toLocaleString('es-MX')})` : ''}\n` +
+                                    `Motivo: ${bonus.reason}`,
+                                })}
                             </div>
                           </td>
                         </tr>
@@ -3455,31 +3598,24 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                           <span>Imprimir / PDF</span>
                         </button>
                         {effScore >= 0 &&
-                          (effScore < bonusConfig.fullMinPct || !item.data.submittedOnTime) && (
-                            <a
-                              href={buildWhatsAppAlertUrl(
-                                alertWhatsapp,
-                                `ALERTA DE INCUMPLIMIENTO\n` +
-                                  `Plantel: ${campusName(item.data.campus)}\n` +
-                                  `Tipo: ${item.kind === 'planning' ? `Planeación (${item.data.periodLabel})` : `Clase diaria (${formatDateEs(item.data.classDate)} · ${item.data.title})`}\n` +
-                                  `Docente: ${item.data.teacherName}\n` +
-                                  `Grupo y materia: ${item.data.groupName} · ${item.data.subject}\n` +
-                                  `Cumplimiento: ${effScore}% (mínimo bono completo: ${bonusConfig.fullMinPct}%)\n` +
-                                  `Puntualidad: ${item.data.submittedOnTime ? 'A tiempo' : 'Con retraso'}\n` +
-                                  (item.data.aiMissingTopics.length > 0
-                                    ? `Faltantes: ${item.data.aiMissingTopics.slice(0, 6).join(', ')}\n`
-                                    : '') +
-                                  `Aviso: Puede afectar el bono variable académico.`
-                              )}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-xs font-bold"
-                              title="Enviar alerta por WhatsApp a Dirección"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" />
-                              <span>WhatsApp</span>
-                            </a>
-                          )}
+                          (effScore < bonusConfig.fullMinPct || !item.data.submittedOnTime) &&
+                          renderWaAlertTrigger({
+                            title: `Alertar incumplimiento · ${item.data.teacherName}`,
+                            label: 'WhatsApp',
+                            className: 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-xs font-bold',
+                            message:
+                              `ALERTA DE INCUMPLIMIENTO\n` +
+                              `Plantel: ${campusName(item.data.campus)}\n` +
+                              `Tipo: ${item.kind === 'planning' ? `Planeación (${item.data.periodLabel})` : `Clase diaria (${formatDateEs(item.data.classDate)} · ${item.data.title})`}\n` +
+                              `Docente: ${item.data.teacherName}\n` +
+                              `Grupo y materia: ${item.data.groupName} · ${item.data.subject}\n` +
+                              `Cumplimiento: ${effScore}% (mínimo bono completo: ${bonusConfig.fullMinPct}%)\n` +
+                              `Puntualidad: ${item.data.submittedOnTime ? 'A tiempo' : 'Con retraso'}\n` +
+                              (item.data.aiMissingTopics.length > 0
+                                ? `Faltantes: ${item.data.aiMissingTopics.slice(0, 6).join(', ')}\n`
+                                : '') +
+                              `Aviso: Puede afectar el bono variable académico.`,
+                          })}
                         <button
                           type="button"
                           onClick={() =>
@@ -3683,15 +3819,12 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                                         <span>Avisar al docente</span>
                                       </a>
                                     )}
-                                    <a
-                                      href={buildWhatsAppAlertUrl(alertWhatsapp, msg)}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-xs font-bold"
-                                    >
-                                      <MessageCircle className="w-3.5 h-3.5" />
-                                      <span>Enviar a Dirección</span>
-                                    </a>
+                                    {renderWaAlertTrigger({
+                                      title: `Enviar revisión · ${item.data.teacherName}`,
+                                      label: 'Enviar a Dirección',
+                                      className: 'inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-xs font-bold',
+                                      message: msg,
+                                    })}
                                   </>
                                 );
                               })()}
@@ -4287,20 +4420,13 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                     ))}
                   </ul>
                 )}
-                {lastPlanningFeedback.warning && (
-                  <a
-                    href={buildWhatsAppAlertUrl(
-                      alertWhatsapp,
-                      `ALERTA DE PLANEACIÓN\nDocente: ${authCtx?.fullName || 'Docente'}\nCoincidencia: ${lastPlanningFeedback.score}%\n${lastPlanningFeedback.warning}`
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>Avisar por WhatsApp</span>
-                  </a>
-                )}
+                {lastPlanningFeedback.warning &&
+                  renderWaAlertTrigger({
+                    title: 'Alertar sobre Planeación',
+                    label: 'Avisar por WhatsApp',
+                    className: 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold',
+                    message: `ALERTA DE PLANEACIÓN\nDocente: ${authCtx?.fullName || 'Docente'}\nCoincidencia: ${lastPlanningFeedback.score}%\n${lastPlanningFeedback.warning}`,
+                  })}
               </div>
             )}
           </form>
@@ -4392,25 +4518,19 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                       </p>
                     )}
                     <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                      {warning && (
-                        <a
-                          href={buildWhatsAppAlertUrl(
-                            alertWhatsapp,
+                      {warning &&
+                        renderWaAlertTrigger({
+                          title: `Alertar Planeación · ${p.teacherName}`,
+                          label: 'Avisar por WhatsApp',
+                          className: 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold',
+                          message:
                             `ALERTA DE PLANEACIÓN\n` +
-                              `Docente: ${p.teacherName}\n` +
-                              `Grupo y materia: ${p.groupName} · ${p.subject}\n` +
-                              `Periodo: ${p.periodLabel} (${formatDateEs(p.dateFrom)} al ${formatDateEs(p.dateTo)})\n` +
-                              `Cumplimiento: ${score}%\n` +
-                              `${warning}`
-                          )}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold"
-                        >
-                          <MessageCircle className="w-3.5 h-3.5" />
-                          <span>Avisar por WhatsApp</span>
-                        </a>
-                      )}
+                            `Docente: ${p.teacherName}\n` +
+                            `Grupo y materia: ${p.groupName} · ${p.subject}\n` +
+                            `Periodo: ${p.periodLabel} (${formatDateEs(p.dateFrom)} al ${formatDateEs(p.dateTo)})\n` +
+                            `Cumplimiento: ${score}%\n` +
+                            `${warning}`,
+                        })}
                       <button
                         type="button"
                         onClick={() =>
@@ -4746,20 +4866,13 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                     ))}
                   </ul>
                 )}
-                {lastClassFeedback.warning && (
-                  <a
-                    href={buildWhatsAppAlertUrl(
-                      alertWhatsapp,
-                      `ALERTA DE CLASE DIARIA\nDocente: ${authCtx?.fullName || 'Docente'}\nCoincidencia: ${lastClassFeedback.score}%\n${lastClassFeedback.warning}`
-                    )}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold"
-                  >
-                    <MessageCircle className="w-3.5 h-3.5" />
-                    <span>Avisar por WhatsApp</span>
-                  </a>
-                )}
+                {lastClassFeedback.warning &&
+                  renderWaAlertTrigger({
+                    title: 'Alertar sobre Clase Diaria',
+                    label: 'Avisar por WhatsApp',
+                    className: 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold',
+                    message: `ALERTA DE CLASE DIARIA\nDocente: ${authCtx?.fullName || 'Docente'}\nCoincidencia: ${lastClassFeedback.score}%\n${lastClassFeedback.warning}`,
+                  })}
               </div>
             )}
           </form>
@@ -4857,25 +4970,19 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        {warning && (
-                          <a
-                            href={buildWhatsAppAlertUrl(
-                              alertWhatsapp,
+                        {warning &&
+                          renderWaAlertTrigger({
+                            title: `Alertar Clase Diaria · ${c.teacherName}`,
+                            label: 'Avisar por WhatsApp',
+                            className: 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold',
+                            message:
                               `ALERTA DE CLASE DIARIA\n` +
-                                `Docente: ${c.teacherName}\n` +
-                                `Grupo y materia: ${c.groupName} · ${c.subject}\n` +
-                                `Clase: ${c.title} (${formatDateEs(c.classDate)})\n` +
-                                `Cumplimiento: ${score}%\n` +
-                                `${warning}`
-                            )}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                            <span>Avisar por WhatsApp</span>
-                          </a>
-                        )}
+                              `Docente: ${c.teacherName}\n` +
+                              `Grupo y materia: ${c.groupName} · ${c.subject}\n` +
+                              `Clase: ${c.title} (${formatDateEs(c.classDate)})\n` +
+                              `Cumplimiento: ${score}%\n` +
+                              `${warning}`,
+                          })}
                         <button
                           type="button"
                           onClick={() => {
@@ -5012,6 +5119,58 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                   <span>Abrir material complementario en Moodle</span>
                 </a>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {waPickerModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+            <div className="bg-[#0B243E] text-white px-5 py-3.5 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold truncate">{waPickerModal.title}</h4>
+                <p className="text-[11px] text-sky-200">
+                  Elige a qué número de WhatsApp enviar este aviso:
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setWaPickerModal(null)}
+                className="p-1 rounded hover:bg-white/15 cursor-pointer"
+                aria-label="Cerrar"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 space-y-2">
+              {alertWhatsapps.map((contact) => (
+                <a
+                  key={contact.id}
+                  href={buildWhatsAppAlertUrl(contact.phone, waPickerModal.message)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 transition-colors"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold truncate">{contact.label}</p>
+                    <p className="text-[11px] text-emerald-800">{contact.phone}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#25D366] text-white text-[11px] font-bold shrink-0">
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Enviar
+                  </span>
+                </a>
+              ))}
+              <a
+                href={buildWhatsAppAlertUrl('', waPickerModal.message)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+              >
+                <MessageCircle className="w-3.5 h-3.5 text-[#1fb85a]" />
+                <span>Elegir otro contacto o grupo en WhatsApp</span>
+              </a>
             </div>
           </div>
         </div>
