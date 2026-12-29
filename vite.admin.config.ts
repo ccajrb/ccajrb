@@ -25,7 +25,7 @@ export default defineConfig(() => {
           const htaccessPath = path.join(outDir, '.htaccess');
           fs.writeFileSync(
             htaccessPath,
-            'DirectoryIndex index.html\nOptions -Indexes\n',
+            'DirectoryIndex index.html\nOptions -Indexes\n<IfModule mod_mime.c>\n  AddType application/javascript .mjs\n</IfModule>\n',
             'utf8'
           );
         },

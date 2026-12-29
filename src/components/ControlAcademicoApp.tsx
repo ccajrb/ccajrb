@@ -139,6 +139,121 @@ function monthHeaderFromYmd(ymd: string): string {
   return `${months[Number(m) - 1] || m} ${y}`;
 }
 
+const SEMESTER_OPTIONS = [
+  '1º Semestre',
+  '2º Semestre',
+  '3º Semestre',
+  '4º Semestre',
+  '5º Semestre',
+  '6º Semestre',
+];
+
+function cleanProgramNameFromFile(fileName: string): string {
+  return fileName
+    .replace(/\.(docx|pdf|txt|md)$/i, '')
+    .replace(/\(\d+\)\s*$/g, '')
+    .replace(/\b(programa|programas|de\s+estudios|estudios|mccems|dgb|sems|sep|cosac|progresiones|final|version|v\d+|20\d{2}|copia)\b/gi, ' ')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+function normalizeSemesterLabel(rawNum: number): string {
+  const clamped = Math.max(1, Math.min(6, rawNum));
+  return `${clamped}º Semestre`;
+}
+
+function detectSemesterInText(source: string, allowBareRoman: boolean): string | null {
+  if (!source) return null;
+  const wordToNum: Array<[RegExp, number]> = [
+    [/\b(sexto|sexta|6to|6o|6º|6)\b/i, 6],
+    [/\b(quinto|quinta|5to|5o|5º|5)\b/i, 5],
+    [/\b(cuarto|cuarta|4to|4o|4º|4)\b/i, 4],
+    [/\b(tercero|tercera|tercer|3er|3ro|3o|3º|3)\b/i, 3],
+    [/\b(segundo|segunda|2do|2o|2º|2)\b/i, 2],
+    [/\b(primero|primera|primer|1er|1ro|1o|1º|1)\b/i, 1],
+  ];
+  const romanToNum: Array<[RegExp, number]> = [
+    [/(^|[\s_-])vi([\s_-]|$)/i, 6],
+    [/(^|[\s_-])iv([\s_-]|$)/i, 4],
+    [/(^|[\s_-])iii([\s_-]|$)/i, 3],
+    [/(^|[\s_-])ii([\s_-]|$)/i, 2],
+    [/(^|[\s_-])v([\s_-]|$)/i, 5],
+    [/(^|[\s_-])i([\s_-]|$)/i, 1],
+  ];
+
+  // Explicit "Semestre: X" or "X Semestre"
+  const explicitMatch =
+    source.match(/semestre\s*[:.-]?\s*(primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|sext[oa]|6to|5to|4to|3er|3ro|2do|1er|1ro|[1-6]º|[1-6]o|[1-6]|vi|iv|iii|ii|v|i)\b/i) ||
+    source.match(/\b(primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|sext[oa]|6to|5to|4to|3er|3ro|2do|1er|1ro|[1-6]º|[1-6]o|[1-6])\s+semestre\b/i);
+  if (explicitMatch?.[1]) {
+    const token = explicitMatch[1];
+    for (const [rx, num] of wordToNum) {
+      if (rx.test(token)) return normalizeSemesterLabel(num);
+    }
+    for (const [rx, num] of romanToNum) {
+      if (rx.test(token)) return normalizeSemesterLabel(num);
+    }
+  }
+
+  if (allowBareRoman) {
+    for (const [rx, num] of romanToNum) {
+      if (rx.test(source)) return normalizeSemesterLabel(num);
+    }
+  }
+  return null;
+}
+
+function inferSemesterFromFileName(fileName: string): string | null {
+  const base = fileName.replace(/\.(docx|pdf|txt|md)$/i, '');
+  return detectSemesterInText(base, true);
+}
+
+function inferProgramMetadata(
+  fileName: string,
+  extractedText: string,
+  fallbackSemester: string
+): { title: string; subject: string; semester: string } {
+  const head = extractedText.slice(0, 6000);
+  const fileBaseClean = cleanProgramNameFromFile(fileName);
+  const rawFileBase = fileName.replace(/\.(docx|pdf|txt|md)$/i, '').replace(/[_-]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+
+  // 1) Semester: check filename first, then explicit "semestre" mention in cover text
+  const semesterFromFile = inferSemesterFromFileName(fileName);
+  const semesterFromText = detectSemesterInText(head, false);
+  const semester = semesterFromFile || semesterFromText || fallbackSemester || '1º Semestre';
+
+  // 2) Subject: check explicit MCCEMS/SEP labels inside text when filename is generic
+  let subjectFromText = '';
+  const subjMatch = head.match(
+    /(?:unidad\s+de\s+aprendizaje\s+curricular|uac|asignatura|materia)\s*[:\-]\s*([^\n\r]{3,90})/i
+  );
+  if (subjMatch?.[1]) {
+    const cand = subjMatch[1].replace(/[•·|]+.*$/, '').trim();
+    if (cand.length >= 3 && cand.length <= 90 && !/^(formaci[oó]n|área|recurso|componente)/i.test(cand)) {
+      subjectFromText = cand;
+    }
+  }
+
+  const subject = (fileBaseClean.length >= 3 ? fileBaseClean : subjectFromText || rawFileBase || fileName).slice(0, 120);
+  const title = (subjectFromText && fileBaseClean.length < 4 ? subjectFromText : fileBaseClean || rawFileBase || fileName).slice(0, 180);
+
+  return { title, subject, semester };
+}
+
+function semesterSortRank(semester: string): number {
+  const m = semester.match(/[1-6]/);
+  if (m) return Number(m[0]);
+  const lower = semester.toLowerCase();
+  if (lower.includes('primer')) return 1;
+  if (lower.includes('segund')) return 2;
+  if (lower.includes('tercer')) return 3;
+  if (lower.includes('cuart')) return 4;
+  if (lower.includes('quint')) return 5;
+  if (lower.includes('sext')) return 6;
+  return 99;
+}
+
 export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaultCampusId }) => {
   // Auth state
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -231,6 +346,10 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
   const [extractingProgFile, setExtractingProgFile] = useState(false);
   const [extractingTopics, setExtractingTopics] = useState(false);
   const [batchAutoTopics, setBatchAutoTopics] = useState(true);
+  const [batchSemester, setBatchSemester] = useState<string>('auto');
+  const [batchCycle, setBatchCycle] = useState<string>('2026-2027');
+  const [batchCampus, setBatchCampus] = useState<AcademicCampusScope>('ambos');
+  const [progListSemesterFilter, setProgListSemesterFilter] = useState<string>('todos');
   const [batchBusy, setBatchBusy] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{
     current: number;
@@ -676,13 +795,25 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
     setExtractingProgFile(true);
     try {
       const extracted = await extractTextFromAcademicFile(file);
+      const inferred = inferProgramMetadata(
+        extracted.fileName,
+        extracted.text,
+        progSemester.trim() || '1º Semestre'
+      );
       setProgSourceName(extracted.fileName);
       setProgFileType(extracted.fileType);
       setProgText(extracted.text);
       if (!progTitle.trim()) {
-        setProgTitle(extracted.fileName.replace(/\.(docx|pdf|txt|md)$/i, '').replace(/[_-]+/g, ' '));
+        setProgTitle(inferred.title);
       }
-      showToast('success', `Texto extraído de "${extracted.fileName}" (${extracted.text.length.toLocaleString('es-MX')} caracteres).`);
+      if (!progSubject.trim()) {
+        setProgSubject(inferred.subject);
+      }
+      setProgSemester(inferred.semester);
+      showToast(
+        'success',
+        `Texto extraído de "${extracted.fileName}" (${inferred.semester} · ${extracted.text.length.toLocaleString('es-MX')} caracteres).`
+      );
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'No se pudo leer el archivo.');
     } finally {
@@ -710,13 +841,15 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
 
       try {
         const extracted = await extractTextFromAcademicFile(file);
-        const cleanBase = extracted.fileName
-          .replace(/\.(docx|pdf|txt|md)$/i, '')
-          .replace(/[_]+/g, ' ')
-          .replace(/\s{2,}/g, ' ')
-          .trim();
-        const title = cleanBase.slice(0, 180) || extracted.fileName;
-        const subject = cleanBase.split(/\s+-\s+/)[0]?.trim().slice(0, 120) || title.slice(0, 120);
+        const inferred = inferProgramMetadata(
+          extracted.fileName,
+          extracted.text,
+          progSemester.trim() || '1º Semestre'
+        );
+        const title = inferred.title;
+        const subject = inferred.subject;
+        const resolvedSemester =
+          batchSemester === 'auto' ? inferred.semester : batchSemester;
 
         let topicsSummary: string[] = [];
         if (batchAutoTopics && extracted.text.length >= 20) {
@@ -733,9 +866,9 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
         await saveAcademicProgram({
           title,
           subject,
-          semester: progSemester.trim() || '1º Semestre',
-          cycle: progCycle.trim() || '2026-2027',
-          campus: progCampus,
+          semester: resolvedSemester,
+          cycle: batchCycle.trim() || '2026-2027',
+          campus: batchCampus,
           sourceFileName: extracted.fileName,
           fileType: extracted.fileType,
           extractedText: extracted.text,
@@ -750,8 +883,8 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
           ok: true,
           detail:
             topicsSummary.length > 0
-              ? `Guardado (${topicsSummary.length} temas)`
-              : 'Guardado',
+              ? `${subject} · ${resolvedSemester} (${topicsSummary.length} temas)`
+              : `${subject} · ${resolvedSemester}`,
         });
       } catch (err) {
         results.push({
@@ -2163,185 +2296,262 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Upload / Edit Form */}
-            <form
-              onSubmit={handleSaveProgram}
-              className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5 h-fit"
-            >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
-                {progEditingId ? 'Editar Programa Oficial' : 'Cargar Programa de Estudios (SEP / MCCEMS)'}
-              </h3>
-              {progEditingId && (
-                <button
-                  type="button"
-                  onClick={resetProgramForm}
-                  className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Título del programa
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={progTitle}
-                  onChange={(e) => setProgTitle(e.target.value)}
-                  placeholder="Ej. Programa Oficial Química I — MCCEMS"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Materia</label>
-                <input
-                  type="text"
-                  required
-                  value={progSubject}
-                  onChange={(e) => setProgSubject(e.target.value)}
-                  placeholder="Ej. Química I"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Semestre</label>
-                <input
-                  type="text"
-                  value={progSemester}
-                  onChange={(e) => setProgSemester(e.target.value)}
-                  placeholder="1º Semestre"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Ciclo</label>
-                <input
-                  type="text"
-                  value={progCycle}
-                  onChange={(e) => setProgCycle(e.target.value)}
-                  placeholder="2026-2027"
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Plantel</label>
-                <select
-                  value={progCampus}
-                  onChange={(e) => setProgCampus(e.target.value as AcademicCampusScope)}
-                  className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
-                >
-                  <option value="ambos">Ambos planteles</option>
-                  <option value="saltillo">Saltillo</option>
-                  <option value="ramos-arizpe">Ramos Arizpe</option>
-                </select>
-              </div>
-            </div>
-
-            {/* File drop button */}
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3.5 text-center">
-              <input
-                ref={progFileRef}
-                type="file"
-                accept=".docx,.pdf,.txt,.md"
-                onChange={(e) => void handleProgramFileUpload(e.target.files?.[0])}
-                className="hidden"
-              />
-              <button
-                type="button"
-                onClick={() => progFileRef.current?.click()}
-                disabled={extractingProgFile}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
-              >
-                {extractingProgFile ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Upload className="w-4 h-4" />
-                )}
-                <span>
-                  {extractingProgFile
-                    ? 'Extrayendo contenido…'
-                    : 'Subir Word (.docx), PDF o TXT'}
-                </span>
-              </button>
-              <p className="text-[11px] text-slate-500 mt-1.5">
-                {progSourceName
-                  ? `Archivo cargado: ${progSourceName}`
-                  : 'O pega abajo el texto completo del programa'}
-              </p>
-            </div>
-
-            {/* Batch Multi-file Upload */}
-            <div className="rounded-xl border border-sky-200 bg-sky-50/70 p-3.5 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <p className="text-xs font-bold text-sky-950">
-                    Subida múltiple por lote (varios PDF/Word)
-                  </p>
-                  <p className="text-[11px] text-sky-800">
-                    Selecciona todas las materias de {progSemester || 'tu semestre'} de un solo clic.
-                  </p>
-                </div>
-                <input
-                  ref={batchProgFileRef}
-                  type="file"
-                  multiple
-                  accept=".docx,.pdf,.txt,.md"
-                  onChange={(e) => void handleBatchProgramsUpload(e.target.files)}
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  disabled={batchBusy}
-                  onClick={() => batchProgFileRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-800 hover:bg-sky-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
-                >
-                  {batchBusy ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <Upload className="w-3.5 h-3.5" />
-                  )}
-                  <span>{batchBusy ? 'Subiendo lote…' : 'Subir varios archivos'}</span>
-                </button>
-              </div>
-              <label className="inline-flex items-center gap-2 text-[11px] text-sky-950 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={batchAutoTopics}
-                  onChange={(e) => setBatchAutoTopics(e.target.checked)}
-                  className="rounded border-sky-300"
-                />
-                <span>Extraer temas clave automáticamente de cada archivo</span>
-              </label>
-              {batchProgress && (
-                <div className="space-y-1.5 pt-1">
-                  <p className="text-[11px] font-semibold text-sky-900">
-                    {batchBusy
-                      ? `Procesando ${batchProgress.current} de ${batchProgress.total}: ${batchProgress.fileName}`
-                      : `Completado: ${batchProgress.results.filter((r) => r.ok).length} de ${batchProgress.total} guardados`}
-                  </p>
-                  <div className="max-h-32 overflow-y-auto space-y-1">
-                    {batchProgress.results.map((r, i) => (
-                      <div
-                        key={`${r.fileName}-${i}`}
-                        className={`text-[11px] px-2 py-1 rounded border flex items-center justify-between gap-2 ${
-                          r.ok
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                            : 'bg-rose-50 border-rose-200 text-rose-900'
-                        }`}
-                      >
-                        <span className="truncate font-medium">{r.fileName}</span>
-                        <span className="shrink-0">{r.detail}</span>
-                      </div>
-                    ))}
+            <div className="lg:col-span-5 space-y-4 h-fit">
+              {/* Standalone Batch Multi-file Upload Card */}
+              <div className="rounded-2xl border border-sky-200 bg-sky-50/80 p-5 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-sky-700">
+                      Opción 1 · Recomendado
+                    </p>
+                    <h3 className="text-sm font-bold text-sky-950">
+                      Subir varios programas a la vez (por lote)
+                    </h3>
+                    <p className="text-[11px] text-sky-900/80 mt-0.5">
+                      No necesitas escribir Título ni Materia: se toman del nombre de cada PDF o Word.
+                    </p>
                   </div>
                 </div>
-              )}
-            </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <label className="block text-[11px] font-semibold text-sky-950">
+                    Semestre
+                    <select
+                      value={batchSemester}
+                      onChange={(e) => setBatchSemester(e.target.value)}
+                      className="mt-1 w-full px-2 py-1.5 text-xs rounded-lg border border-sky-300 bg-white font-normal"
+                    >
+                      <option value="auto">Auto-detectar (I–VI)</option>
+                      {SEMESTER_OPTIONS.map((sem) => (
+                        <option key={sem} value={sem}>{sem}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block text-[11px] font-semibold text-sky-950">
+                    Ciclo
+                    <input
+                      type="text"
+                      value={batchCycle}
+                      onChange={(e) => setBatchCycle(e.target.value)}
+                      placeholder="2026-2027"
+                      className="mt-1 w-full px-2 py-1.5 text-xs rounded-lg border border-sky-300 bg-white font-normal"
+                    />
+                  </label>
+                  <label className="block text-[11px] font-semibold text-sky-950">
+                    Plantel
+                    <select
+                      value={batchCampus}
+                      onChange={(e) => setBatchCampus(e.target.value as AcademicCampusScope)}
+                      className="mt-1 w-full px-2 py-1.5 text-xs rounded-lg border border-sky-300 bg-white font-normal"
+                    >
+                      <option value="ambos">Ambos</option>
+                      <option value="saltillo">Saltillo</option>
+                      <option value="ramos-arizpe">Ramos Arizpe</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                  <label className="inline-flex items-center gap-2 text-[11px] text-sky-950 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={batchAutoTopics}
+                      onChange={(e) => setBatchAutoTopics(e.target.checked)}
+                      className="rounded border-sky-300"
+                    />
+                    <span>Extraer temas clave automáticamente</span>
+                  </label>
+                  <input
+                    ref={batchProgFileRef}
+                    type="file"
+                    multiple
+                    accept=".docx,.pdf,.txt,.md"
+                    onChange={(e) => void handleBatchProgramsUpload(e.target.files)}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={batchBusy}
+                    onClick={() => batchProgFileRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    {batchBusy ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="w-3.5 h-3.5" />
+                    )}
+                    <span>{batchBusy ? 'Subiendo lote…' : 'Seleccionar varios archivos'}</span>
+                  </button>
+                </div>
+
+                {batchProgress && (
+                  <div className="space-y-1.5 pt-1">
+                    {(() => {
+                      const saved = batchProgress.results.filter((r) => r.ok).length;
+                      const statusClass = batchBusy
+                        ? 'text-sky-900'
+                        : saved === 0
+                        ? 'text-rose-800'
+                        : saved < batchProgress.total
+                        ? 'text-amber-800'
+                        : 'text-emerald-800';
+                      const statusText = batchBusy
+                        ? `Procesando ${batchProgress.current} de ${batchProgress.total}: ${batchProgress.fileName}`
+                        : saved === 0
+                        ? `No se guardó ninguno (0 de ${batchProgress.total}). Revisa el motivo abajo:`
+                        : `Guardados ${saved} de ${batchProgress.total} programas.`;
+                      return (
+                        <p className={`text-[11px] font-bold ${statusClass}`}>
+                          {statusText}
+                        </p>
+                      );
+                    })()}
+                    <div className="max-h-40 overflow-y-auto space-y-1">
+                      {batchProgress.results.map((r, i) => (
+                        <div
+                          key={`${r.fileName}-${i}`}
+                          className={`text-[11px] px-2.5 py-1.5 rounded border flex flex-col sm:flex-row sm:items-center justify-between gap-1 ${
+                            r.ok
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                              : 'bg-rose-50 border-rose-200 text-rose-900'
+                          }`}
+                        >
+                          <span className="truncate font-semibold">{r.fileName}</span>
+                          <span className="text-[10px] sm:text-right">{r.detail}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Upload / Edit Single Program Form */}
+              <form
+                onSubmit={handleSaveProgram}
+                className="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm space-y-3.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      {progEditingId ? 'Edición' : 'Opción 2 · Individual'}
+                    </p>
+                    <h3 className="text-sm font-bold text-slate-900">
+                      {progEditingId ? 'Editar Programa Oficial' : 'Cargar un solo programa (manual o 1 archivo)'}
+                    </h3>
+                    {!progEditingId && (
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Úsalo solo si deseas subir un archivo uno por uno o pegar el texto manualmente.
+                      </p>
+                    )}
+                  </div>
+                  {progEditingId && (
+                    <button
+                      type="button"
+                      onClick={resetProgramForm}
+                      className="text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Título del programa
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={progTitle}
+                      onChange={(e) => setProgTitle(e.target.value)}
+                      placeholder="Ej. Programa Oficial Química I — MCCEMS"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Materia</label>
+                    <input
+                      type="text"
+                      required
+                      value={progSubject}
+                      onChange={(e) => setProgSubject(e.target.value)}
+                      placeholder="Ej. Química I"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Semestre</label>
+                    <input
+                      type="text"
+                      list="cbds-semester-options"
+                      value={progSemester}
+                      onChange={(e) => setProgSemester(e.target.value)}
+                      placeholder="1º Semestre"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                    />
+                    <datalist id="cbds-semester-options">
+                      {SEMESTER_OPTIONS.map((sem) => (
+                        <option key={sem} value={sem} />
+                      ))}
+                    </datalist>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Ciclo</label>
+                    <input
+                      type="text"
+                      value={progCycle}
+                      onChange={(e) => setProgCycle(e.target.value)}
+                      placeholder="2026-2027"
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Plantel</label>
+                    <select
+                      value={progCampus}
+                      onChange={(e) => setProgCampus(e.target.value as AcademicCampusScope)}
+                      className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300 bg-white"
+                    >
+                      <option value="ambos">Ambos planteles</option>
+                      <option value="saltillo">Saltillo</option>
+                      <option value="ramos-arizpe">Ramos Arizpe</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* File drop button */}
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3.5 text-center">
+                  <input
+                    ref={progFileRef}
+                    type="file"
+                    accept=".docx,.pdf,.txt,.md"
+                    onChange={(e) => void handleProgramFileUpload(e.target.files?.[0])}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => progFileRef.current?.click()}
+                    disabled={extractingProgFile}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
+                  >
+                    {extractingProgFile ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Upload className="w-4 h-4" />
+                    )}
+                    <span>
+                      {extractingProgFile
+                        ? 'Extrayendo contenido…'
+                        : 'Subir Word (.docx), PDF o TXT'}
+                    </span>
+                  </button>
+                  <p className="text-[11px] text-slate-500 mt-1.5">
+                    {progSourceName
+                      ? `Archivo cargado: ${progSourceName}`
+                      : 'O pega abajo el texto completo del programa'}
+                  </p>
+                </div>
 
             <div>
               <div className="flex items-center justify-between mb-1">
@@ -2390,86 +2600,159 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={progBusy}
-              className="w-full py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
-            >
-              {progBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-              <span>{progEditingId ? 'Guardar cambios' : 'Guardar Programa Oficial'}</span>
-            </button>
-          </form>
+              <button
+                type="submit"
+                disabled={progBusy}
+                className="w-full py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
+              >
+                {progBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                <span>{progEditingId ? 'Guardar cambios' : 'Guardar Programa Oficial'}</span>
+              </button>
+              </form>
+            </div>
 
-          {/* List of Programs */}
+          {/* List of Programs — grouped and sorted automatically by Semestre → Materia */}
           <div className="lg:col-span-7 space-y-3">
             {programs.length === 0 ? (
               <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
                 No hay programas oficiales cargados todavía.
               </div>
             ) : (
-              programs.map((p) => (
-                <div
-                  key={p.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-start justify-between gap-3"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="text-sm font-bold text-slate-900">{p.title}</h4>
-                      <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">
-                        {p.fileType}
+              (() => {
+                const groupedMap = new Map<string, AcademicProgram[]>();
+                for (const p of programs) {
+                  const sem = (p.semester || 'Sin semestre').trim();
+                  const list = groupedMap.get(sem) || [];
+                  list.push(p);
+                  groupedMap.set(sem, list);
+                }
+                const sortedSemesters = Array.from(groupedMap.keys()).sort((a, b) => {
+                  const diff = semesterSortRank(a) - semesterSortRank(b);
+                  return diff !== 0 ? diff : a.localeCompare(b, 'es');
+                });
+                const visibleSemesters =
+                  progListSemesterFilter === 'todos'
+                    ? sortedSemesters
+                    : sortedSemesters.filter((s) => s === progListSemesterFilter);
+
+                return (
+                  <>
+                    <div className="bg-white rounded-2xl border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-700">
+                        Organizados por semestre ({programs.length})
                       </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setProgListSemesterFilter('todos')}
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer border ${
+                            progListSemesterFilter === 'todos'
+                              ? 'bg-[#0B243E] text-white border-[#0B243E]'
+                              : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                          }`}
+                        >
+                          Todos ({programs.length})
+                        </button>
+                        {sortedSemesters.map((sem) => (
+                          <button
+                            key={sem}
+                            type="button"
+                            onClick={() => setProgListSemesterFilter(sem)}
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer border ${
+                              progListSemesterFilter === sem
+                                ? 'bg-[#0B243E] text-white border-[#0B243E]'
+                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                            }`}
+                          >
+                            {sem} ({groupedMap.get(sem)?.length || 0})
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-600">
-                      <strong>{p.subject}</strong> · {p.semester} · {campusName(p.campus)}
-                      {p.cycle ? ` · Ciclo ${p.cycle}` : ''}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {p.sourceFileName} · {p.extractedText.length.toLocaleString('es-MX')} caracteres ·{' '}
-                      {p.topicsSummary.length} temas extraídos
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setReadingProgram(p)}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-                    >
-                      Ver
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProgEditingId(p.id);
-                        setProgTitle(p.title);
-                        setProgSubject(p.subject);
-                        setProgSemester(p.semester);
-                        setProgCycle(p.cycle);
-                        setProgCampus(p.campus);
-                        setProgSourceName(p.sourceFileName);
-                        setProgFileType(p.fileType);
-                        setProgText(p.extractedText);
-                        setProgTopics(p.topicsSummary);
-                      }}
-                      className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer"
-                      aria-label="Editar programa"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setConfirmDelete({ kind: 'program', id: p.id, label: p.title })
-                      }
-                      className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 cursor-pointer"
-                      aria-label="Eliminar programa"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))
+
+                    {visibleSemesters.map((sem) => {
+                      const semPrograms = [...(groupedMap.get(sem) || [])].sort((a, b) =>
+                        (a.subject || a.title).localeCompare(b.subject || b.title, 'es')
+                      );
+                      return (
+                        <div key={sem} className="space-y-2">
+                          <div className="flex items-center justify-between px-1 pt-1">
+                            <h4 className="text-xs font-bold uppercase tracking-wider text-[#0B243E]">
+                              {sem}
+                            </h4>
+                            <span className="text-[11px] font-semibold text-slate-500">
+                              {semPrograms.length} {semPrograms.length === 1 ? 'materia' : 'materias'}
+                            </span>
+                          </div>
+                          {semPrograms.map((p) => (
+                            <div
+                              key={p.id}
+                              className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm flex flex-col sm:flex-row sm:items-start justify-between gap-3"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <h4 className="text-sm font-bold text-slate-900">{p.title}</h4>
+                                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">
+                                    {p.fileType}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-600">
+                                  <strong>{p.subject}</strong> · {p.semester} · {campusName(p.campus)}
+                                  {p.cycle ? ` · Ciclo ${p.cycle}` : ''}
+                                </p>
+                                <p className="text-[11px] text-slate-500">
+                                  {p.sourceFileName} · {p.extractedText.length.toLocaleString('es-MX')} caracteres ·{' '}
+                                  {p.topicsSummary.length} temas extraídos
+                                </p>
+                              </div>
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => setReadingProgram(p)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
+                                >
+                                  Ver
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setProgEditingId(p.id);
+                                    setProgTitle(p.title);
+                                    setProgSubject(p.subject);
+                                    setProgSemester(p.semester);
+                                    setProgCycle(p.cycle);
+                                    setProgCampus(p.campus);
+                                    setProgSourceName(p.sourceFileName);
+                                    setProgFileType(p.fileType);
+                                    setProgText(p.extractedText);
+                                    setProgTopics(p.topicsSummary);
+                                  }}
+                                  className="p-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                                  aria-label="Editar programa"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDelete({ kind: 'program', id: p.id, label: p.title })
+                                  }
+                                  className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 cursor-pointer"
+                                  aria-label="Eliminar programa"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    })}
+                  </>
+                );
+              })()
             )}
-            </div>
+          </div>
           </div>
         </div>
       )}
