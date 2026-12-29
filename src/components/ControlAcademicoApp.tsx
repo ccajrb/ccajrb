@@ -12,6 +12,7 @@ import {
   AlertCircle,
   BookOpen,
   Calendar,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -30,6 +31,7 @@ import {
   Mail,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -43,12 +45,17 @@ import {
 } from 'lucide-react';
 import type { CampusId } from '../campusConfig';
 import { auth, googleProvider, mapFirebaseAuthError } from '../firebase';
-import { extractTextFromAcademicFile } from '../utils/academicDocExtractor';
+import {
+  extractTextFromAcademicFile,
+  extractTextFromCameraImage,
+} from '../utils/academicDocExtractor';
 import {
   DEFAULT_BONUS_CONFIG,
   computeBonusForRow,
   exportAcademicComplianceExcel,
   exportAcademicCompliancePdf,
+  exportClassPdf,
+  exportPlanningPdf,
   type AssignmentComplianceRow,
   type BonusConfig,
 } from '../utils/academicExport';
@@ -402,6 +409,10 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
     timeNotes: string;
   } | null>(null);
   const plFileRef = useRef<HTMLInputElement>(null);
+  const plCamRef = useRef<HTMLInputElement>(null);
+  const [plCamBusy, setPlCamBusy] = useState(false);
+  const [plCamPct, setPlCamPct] = useState(0);
+  const [plPhotos, setPlPhotos] = useState<Array<{ id: string; dataUrl: string; name: string }>>([]);
 
   // Docente upload Daily Class state
   const [clEditingId, setClEditingId] = useState<string | null>(null);
@@ -424,6 +435,10 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
     missingTopics: string[];
   } | null>(null);
   const clFileRef = useRef<HTMLInputElement>(null);
+  const clCamRef = useRef<HTMLInputElement>(null);
+  const [clCamBusy, setClCamBusy] = useState(false);
+  const [clCamPct, setClCamPct] = useState(0);
+  const [clPhotos, setClPhotos] = useState<Array<{ id: string; dataUrl: string; name: string }>>([]);
 
   // Confirm delete modal (never window.confirm)
   const [confirmDelete, setConfirmDelete] = useState<{
@@ -1201,6 +1216,47 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
     }
   };
 
+  const handlePlanningCamera = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    setPlCamBusy(true);
+    setPlCamPct(0);
+    let addedCount = 0;
+    try {
+      for (const file of files) {
+        const res = await extractTextFromCameraImage(file, (pct) => setPlCamPct(pct));
+        const photoId = `plp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        setPlPhotos((prev) => {
+          const next = [...prev, { id: photoId, dataUrl: res.previewDataUrl, name: res.fileName }];
+          setPlSourceName(`Foto cámara (${next.length} ${next.length === 1 ? 'pág.' : 'págs.'})`);
+          return next;
+        });
+        setPlFileType('txt');
+        if (res.text) {
+          setPlText((prev) => {
+            const pageNum = plPhotos.length + addedCount + 1;
+            const prefix = prev.trim() ? `\n\n--- Página ${pageNum} (foto) ---\n` : '';
+            return `${prev.trim()}${prefix}${res.text}`;
+          });
+        }
+        addedCount++;
+      }
+      if (!plPeriodLabel.trim()) {
+        setPlPeriodLabel(`Planeación ${PERIOD_LABELS[plPeriodType]} ${formatDateEs(plDateFrom)}`);
+      }
+      showToast(
+        'success',
+        `${addedCount} ${addedCount === 1 ? 'foto agregada' : 'fotos agregadas'}. Revisa el texto extraído antes de enviar.`
+      );
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo procesar la foto.');
+    } finally {
+      setPlCamBusy(false);
+      setPlCamPct(0);
+      if (plCamRef.current) plCamRef.current.value = '';
+    }
+  };
+
   const handleSubmitPlanning = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!authCtx) return;
@@ -1294,6 +1350,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
       setPlSourceName('');
       setPlPeriodLabel('');
       setPlFileType('manual');
+      setPlPhotos([]);
       await loadAllData(authCtx);
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'No se pudo subir la planeación.');
@@ -1319,6 +1376,47 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
     } finally {
       setClExtracting(false);
       if (clFileRef.current) clFileRef.current.value = '';
+    }
+  };
+
+  const handleClassCamera = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    setClCamBusy(true);
+    setClCamPct(0);
+    let addedCount = 0;
+    try {
+      for (const file of files) {
+        const res = await extractTextFromCameraImage(file, (pct) => setClCamPct(pct));
+        const photoId = `clp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        setClPhotos((prev) => {
+          const next = [...prev, { id: photoId, dataUrl: res.previewDataUrl, name: res.fileName }];
+          setClSourceName(`Foto cámara (${next.length} ${next.length === 1 ? 'pág.' : 'págs.'})`);
+          return next;
+        });
+        setClFileType('txt');
+        if (res.text) {
+          setClText((prev) => {
+            const pageNum = clPhotos.length + addedCount + 1;
+            const prefix = prev.trim() ? `\n\n--- Página ${pageNum} (foto) ---\n` : '';
+            return `${prev.trim()}${prefix}${res.text}`;
+          });
+        }
+        addedCount++;
+      }
+      if (!clTitle.trim()) {
+        setClTitle(`Clase diaria ${formatDateEs(clDate)}`);
+      }
+      showToast(
+        'success',
+        `${addedCount} ${addedCount === 1 ? 'foto agregada' : 'fotos agregadas'}. Revisa el texto extraído antes de enviar.`
+      );
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'No se pudo procesar la foto.');
+    } finally {
+      setClCamBusy(false);
+      setClCamPct(0);
+      if (clCamRef.current) clCamRef.current.value = '';
     }
   };
 
@@ -1421,6 +1519,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
       setClText('');
       setClSourceName('');
       setClFileType('manual');
+      setClPhotos([]);
       await loadAllData(authCtx);
     } catch (err) {
       showToast('error', err instanceof Error ? err.message : 'No se pudo subir la clase diaria.');
@@ -3206,6 +3305,44 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                         </button>
                         <button
                           type="button"
+                          onClick={() => {
+                            if (item.kind === 'planning') {
+                              const p = item.data;
+                              const obs =
+                                getEffectiveScore(p) >= 0
+                                  ? buildComplianceObservation('planning', getEffectiveScore(p), {
+                                      missingTopics: p.aiMissingTopics,
+                                      timeNotes: p.aiOutOfOrderNotes,
+                                      hasExercises: p.aiHasExercises,
+                                      hasActivities: p.aiHasActivities,
+                                    })
+                                  : undefined;
+                              exportPlanningPdf(p, { observation: obs });
+                            } else {
+                              const c = item.data;
+                              const linked = plannings.find((p) => p.id === c.planningId);
+                              const obs =
+                                getEffectiveScore(c) >= 0
+                                  ? buildComplianceObservation('class', getEffectiveScore(c), {
+                                      missingTopics: c.aiMissingTopics,
+                                      hasExercises: c.aiHasExercises,
+                                      hasActivities: c.aiHasActivities,
+                                    })
+                                  : undefined;
+                              exportClassPdf(c, {
+                                linkedPlanningLabel: linked?.periodLabel,
+                                observation: obs,
+                              });
+                            }
+                          }}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                          title="Imprimir o descargar PDF"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Imprimir / PDF</span>
+                        </button>
+                        <button
+                          type="button"
                           onClick={() =>
                             setConfirmDelete({
                               kind: item.kind,
@@ -3714,6 +3851,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                     setPlText('');
                     setPlSourceName('');
                     setPlFileType('manual');
+                    setPlPhotos([]);
                   }}
                   className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
                 >
@@ -3790,7 +3928,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               </div>
             </div>
 
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center">
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 space-y-2.5 text-center">
               <input
                 ref={plFileRef}
                 type="file"
@@ -3798,17 +3936,65 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                 onChange={(e) => void handlePlanningFile(e.target.files?.[0])}
                 className="hidden"
               />
-              <button
-                type="button"
-                onClick={() => plFileRef.current?.click()}
-                disabled={plExtracting}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
-              >
-                {plExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                <span>{plExtracting ? 'Leyendo archivo…' : 'Adjuntar Word (.docx) o PDF'}</span>
-              </button>
+              <input
+                ref={plCamRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => void handlePlanningCamera(e.target.files)}
+                className="hidden"
+              />
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => plFileRef.current?.click()}
+                  disabled={plExtracting || plCamBusy}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-60 text-xs font-semibold text-slate-800 cursor-pointer"
+                >
+                  {plExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                  <span>{plExtracting ? 'Leyendo archivo…' : 'Word (.docx) o PDF'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => plCamRef.current?.click()}
+                  disabled={plCamBusy || plExtracting}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-xs font-semibold text-white cursor-pointer"
+                >
+                  {plCamBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+                  <span>
+                    {plCamBusy ? `Leyendo foto (${plCamPct}%)…` : 'Tomar foto (Cámara)'}
+                  </span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                En celular abre tu cámara; puedes tomar varias fotos seguidas para agregar más páginas.
+              </p>
               {plSourceName && (
-                <p className="text-[11px] text-slate-600 mt-1">{plSourceName}</p>
+                <p className="text-[11px] font-semibold text-slate-700">{plSourceName}</p>
+              )}
+              {plPhotos.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  {plPhotos.map((ph, idx) => (
+                    <div key={ph.id} className="relative group">
+                      <img
+                        src={ph.dataUrl}
+                        alt={`Página ${idx + 1}`}
+                        className="w-16 h-20 object-cover rounded-lg border border-slate-300 bg-white"
+                      />
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-[10px] font-bold text-white">
+                        P.{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPlPhotos((prev) => prev.filter((item) => item.id !== ph.id))}
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow cursor-pointer"
+                        aria-label="Quitar foto"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
 
@@ -3820,20 +4006,71 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
             />
 
-            <button
-              type="submit"
-              disabled={plBusy}
-              className="w-full py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
-            >
-              {plBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              <span>
-                {plBusy
-                  ? 'Evaluando programa y tiempos…'
-                  : plEditingId
-                  ? 'Reenviar corrección y evaluar'
-                  : 'Enviar y comparar vs Programa'}
-              </span>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={plBusy || plCamBusy}
+                className="flex-1 min-w-[180px] py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
+              >
+                {plBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                <span>
+                  {plBusy
+                    ? 'Evaluando programa y tiempos…'
+                    : plEditingId
+                    ? 'Reenviar corrección y evaluar'
+                    : 'Enviar y comparar vs Programa'}
+                </span>
+              </button>
+              {(plText.trim().length > 0 || plPhotos.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const asg = assignmentMap.get(plAssignmentId);
+                    exportPlanningPdf(
+                      {
+                        id: plEditingId || 'borrador',
+                        assignmentId: plAssignmentId,
+                        programId: asg?.programId || '',
+                        teacherUid: authCtx?.uid || '',
+                        teacherName: asg?.teacherName || authCtx?.fullName || 'Docente',
+                        subject: asg?.subject || 'Materia',
+                        groupName: asg?.groupName || 'Grupo',
+                        campus: asg?.campus || defaultCampusId,
+                        periodType: plPeriodType,
+                        periodLabel: plPeriodLabel.trim() || PERIOD_LABELS[plPeriodType],
+                        dateFrom: plDateFrom,
+                        dateTo: plDateTo,
+                        dueDate: plDueDate,
+                        submittedOnTime: true,
+                        sourceFileName: plSourceName || 'Borrador',
+                        fileType: plFileType,
+                        extractedText: plText.trim(),
+                        status: 'enviado',
+                        aiScore: -1,
+                        aiVerdict: 'pendiente',
+                        aiSummary: '',
+                        aiCoveredTopics: [],
+                        aiMissingTopics: [],
+                        aiOutOfOrderNotes: '',
+                        aiHasExercises: false,
+                        aiHasActivities: false,
+                        aiRecommendations: [],
+                        aiAnalyzedAt: '',
+                        adminScoreOverride: -1,
+                        adminComment: '',
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString(),
+                      },
+                      { photos: plPhotos.map((p) => p.dataUrl) }
+                    );
+                  }}
+                  className="px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Imprimir borrador</span>
+                </button>
+              )}
+            </div>
 
             {lastPlanningFeedback && (
               <div
@@ -3959,8 +4196,20 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                         <strong>Dirección:</strong> {p.adminComment}
                       </p>
                     )}
-                    {!warning && (
-                      <div className="flex justify-end">
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          exportPlanningPdf(p, {
+                            observation: score >= 0 ? observation : undefined,
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Imprimir / PDF</span>
+                      </button>
+                      {!warning && (
                         <button
                           type="button"
                           onClick={() => {
@@ -3974,14 +4223,15 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                             setPlSourceName(p.sourceFileName);
                             setPlFileType(p.fileType);
                             setPlText(p.extractedText);
+                            setPlPhotos([]);
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
                           className="text-[11px] font-semibold text-sky-700 hover:underline cursor-pointer"
                         >
                           Actualizar / volver a subir
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
                 );
               })
@@ -4012,6 +4262,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                     setClText('');
                     setClSourceName('');
                     setClFileType('manual');
+                    setClPhotos([]);
                   }}
                   className="text-xs font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
                 >
@@ -4088,7 +4339,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               className="w-full px-3 py-2 text-xs rounded-lg border border-slate-300"
             />
 
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 text-center">
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-3 space-y-2.5 text-center">
               <input
                 ref={clFileRef}
                 type="file"
@@ -4096,16 +4347,64 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                 onChange={(e) => void handleClassFile(e.target.files?.[0])}
                 className="hidden"
               />
-              <button
-                type="button"
-                onClick={() => clFileRef.current?.click()}
-                disabled={clExtracting}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-xs font-semibold text-slate-800 cursor-pointer"
-              >
-                {clExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                <span>{clExtracting ? 'Leyendo archivo…' : 'Adjuntar Word (.docx) o PDF'}</span>
-              </button>
-              {clSourceName && <p className="text-[11px] text-slate-600 mt-1">{clSourceName}</p>}
+              <input
+                ref={clCamRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => void handleClassCamera(e.target.files)}
+                className="hidden"
+              />
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => clFileRef.current?.click()}
+                  disabled={clExtracting || clCamBusy}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-60 text-xs font-semibold text-slate-800 cursor-pointer"
+                >
+                  {clExtracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                  <span>{clExtracting ? 'Leyendo archivo…' : 'Word (.docx) o PDF'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => clCamRef.current?.click()}
+                  disabled={clCamBusy || clExtracting}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-60 text-xs font-semibold text-white cursor-pointer"
+                >
+                  {clCamBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+                  <span>
+                    {clCamBusy ? `Leyendo foto (${clCamPct}%)…` : 'Tomar foto (Cámara)'}
+                  </span>
+                </button>
+              </div>
+              <p className="text-[11px] text-slate-500">
+                En celular abre tu cámara; puedes tomar varias fotos seguidas para agregar más páginas.
+              </p>
+              {clSourceName && <p className="text-[11px] font-semibold text-slate-700">{clSourceName}</p>}
+              {clPhotos.length > 0 && (
+                <div className="flex flex-wrap justify-center gap-2 pt-1">
+                  {clPhotos.map((ph, idx) => (
+                    <div key={ph.id} className="relative group">
+                      <img
+                        src={ph.dataUrl}
+                        alt={`Página ${idx + 1}`}
+                        className="w-16 h-20 object-cover rounded-lg border border-slate-300 bg-white"
+                      />
+                      <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-[10px] font-bold text-white">
+                        P.{idx + 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setClPhotos((prev) => prev.filter((item) => item.id !== ph.id))}
+                        className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-600 text-white flex items-center justify-center shadow cursor-pointer"
+                        aria-label="Quitar foto"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <textarea
@@ -4134,20 +4433,75 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               <span>Incluir en Vista Alumno (Repaso)</span>
             </label>
 
-            <button
-              type="submit"
-              disabled={clBusy}
-              className="w-full py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
-            >
-              {clBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-              <span>
-                {clBusy
-                  ? 'Guardando y comparando…'
-                  : clEditingId
-                  ? 'Reenviar corrección y evaluar'
-                  : 'Enviar y comparar vs Planeación'}
-              </span>
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={clBusy || clCamBusy}
+                className="flex-1 min-w-[180px] py-2.5 rounded-lg bg-[#0B243E] hover:bg-[#13365a] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer flex items-center justify-center gap-2"
+              >
+                {clBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                <span>
+                  {clBusy
+                    ? 'Guardando y comparando…'
+                    : clEditingId
+                    ? 'Reenviar corrección y evaluar'
+                    : 'Enviar y comparar vs Planeación'}
+                </span>
+              </button>
+              {(clText.trim().length > 0 || clPhotos.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const asg = assignmentMap.get(clAssignmentId);
+                    const linked = plannings.find((p) => p.id === clPlanningId);
+                    exportClassPdf(
+                      {
+                        id: clEditingId || 'borrador',
+                        assignmentId: clAssignmentId,
+                        planningId: clPlanningId,
+                        programId: asg?.programId || '',
+                        teacherUid: authCtx?.uid || '',
+                        teacherName: asg?.teacherName || authCtx?.fullName || 'Docente',
+                        subject: asg?.subject || 'Materia',
+                        groupName: asg?.groupName || 'Grupo',
+                        campus: asg?.campus || defaultCampusId,
+                        classDate: clDate,
+                        weekLabel: clWeekLabel,
+                        title: clTitle.trim() || `Clase diaria ${formatDateEs(clDate)}`,
+                        sourceFileName: clSourceName || 'Borrador',
+                        fileType: clFileType,
+                        extractedText: clText.trim(),
+                        externalPlatformUrl: clExternalUrl.trim(),
+                        publishToStudentView: clPublishStudent,
+                        submittedOnTime: true,
+                        status: 'enviado',
+                        aiScore: -1,
+                        aiVerdict: 'pendiente',
+                        aiSummary: '',
+                        aiMatchedTopics: [],
+                        aiMissingTopics: [],
+                        aiHasExercises: false,
+                        aiHasActivities: false,
+                        aiRecommendations: [],
+                        aiAnalyzedAt: '',
+                        adminScoreOverride: -1,
+                        adminComment: '',
+                        createdAt: new Date().toISOString(),
+                        updatedAt: new Date().toISOString(),
+                      },
+                      {
+                        linkedPlanningLabel: linked?.periodLabel,
+                        photos: clPhotos.map((p) => p.dataUrl),
+                      }
+                    );
+                  }}
+                  className="px-3.5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-800 cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>Imprimir borrador</span>
+                </button>
+              )}
+            </div>
 
             {lastClassFeedback && (
               <div
@@ -4274,28 +4628,45 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                           </a>
                         )}
                       </div>
-                      {!warning && (
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => {
-                            setClEditingId(c.id);
-                            setClAssignmentId(c.assignmentId);
-                            setClPlanningId(c.planningId);
-                            setClDate(c.classDate);
-                            setClWeekLabel(c.weekLabel);
-                            setClTitle(c.title);
-                            setClSourceName(c.sourceFileName);
-                            setClFileType(c.fileType);
-                            setClText(c.extractedText);
-                            setClExternalUrl(c.externalPlatformUrl);
-                            setClPublishStudent(c.publishToStudentView);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            const linked = plannings.find((p) => p.id === c.planningId);
+                            exportClassPdf(c, {
+                              linkedPlanningLabel: linked?.periodLabel,
+                              observation: score >= 0 ? observation : undefined,
+                            });
                           }}
-                          className="font-semibold text-sky-700 hover:underline cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 cursor-pointer"
                         >
-                          Actualizar / volver a subir
+                          <Printer className="w-3.5 h-3.5" />
+                          <span>Imprimir / PDF</span>
                         </button>
-                      )}
+                        {!warning && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClEditingId(c.id);
+                              setClAssignmentId(c.assignmentId);
+                              setClPlanningId(c.planningId);
+                              setClDate(c.classDate);
+                              setClWeekLabel(c.weekLabel);
+                              setClTitle(c.title);
+                              setClSourceName(c.sourceFileName);
+                              setClFileType(c.fileType);
+                              setClText(c.extractedText);
+                              setClExternalUrl(c.externalPlatformUrl);
+                              setClPublishStudent(c.publishToStudentView);
+                              setClPhotos([]);
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="font-semibold text-sky-700 hover:underline cursor-pointer"
+                          >
+                            Actualizar / volver a subir
+                          </button>
+                        )}
+                      </div>
                     </div>
                     {c.adminComment && (
                       <p className="text-xs bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-900">

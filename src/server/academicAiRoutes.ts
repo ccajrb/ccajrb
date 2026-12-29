@@ -155,6 +155,67 @@ export function registerAcademicAiRoutes(app: Express): void {
     }
   });
 
+  // 1b) Extract readable text from a photographed planning or daily class (camera upload)
+  app.post('/api/academic/extract-image', async (req: Request, res: Response) => {
+    const user = await verifyFirebaseUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Inicia sesión con tu cuenta verificada para leer fotografías.' });
+      return;
+    }
+
+    const base64Input = typeof req.body?.base64Data === 'string' ? req.body.base64Data : '';
+    const mimeMatch = base64Input.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,/i);
+    const mimeType = mimeMatch ? mimeMatch[1].toLowerCase().replace('image/jpg', 'image/jpeg') : 'image/jpeg';
+    const rawBase64 = base64Input.includes(',') ? base64Input.split(',')[1] : base64Input;
+    if (!rawBase64) {
+      res.status(400).json({ error: 'No se recibió contenido de imagen.' });
+      return;
+    }
+    const imgBuf = Buffer.from(rawBase64, 'base64');
+    if (imgBuf.length === 0 || imgBuf.length > MAX_PDF_BYTES) {
+      res.status(400).json({ error: 'La fotografía excede el límite máximo de 8 MB.' });
+      return;
+    }
+
+    try {
+      const ai = getAiClient();
+      const interaction = await ai.interactions.create({
+        model: MODEL_NAME,
+        system_instruction:
+          'Transcribe TODO el texto legible de esta fotografía de una planeación didáctica o clase diaria en español (impresa o escrita a mano), respetando títulos, fechas, temas, ejercicios y actividades. No inventes contenido ni agregues comentarios; devuelve únicamente el texto transcrito.',
+        input: [
+          {
+            type: 'image',
+            mime_type: mimeType as 'image/jpeg' | 'image/png' | 'image/webp',
+            data: rawBase64,
+          },
+          {
+            type: 'text',
+            text: 'Transcribe el contenido completo visible en esta imagen.',
+          },
+        ],
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      });
+
+      const text = clampText(interaction.output_text, 200000);
+      if (!text || text.length < 5) {
+        res.status(422).json({ error: 'No se encontró texto legible en la fotografía.' });
+        return;
+      }
+
+      res.json({ text });
+    } catch (err) {
+      console.error('extract-image error:', err);
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? `No se pudo leer la fotografía: ${err.message}`
+            : 'No se pudo procesar la fotografía.',
+      });
+    }
+  });
+
   // 2) Extract key topics / progressions from an official Study Program
   app.post('/api/academic/extract-topics', async (req: Request, res: Response) => {
     const user = await verifyFirebaseUser(req);

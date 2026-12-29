@@ -550,3 +550,286 @@ export function exportAcademicCompliancePdf(params: {
   const stamp = new Date().toISOString().slice(0, 10);
   doc.save(`Dictamen_Control_Academico_${stamp}.pdf`);
 }
+
+function drawDocumentHeader(
+  doc: jsPDF,
+  heading: string,
+  subtitle: string,
+  campus: string
+): void {
+  const pageW = doc.internal.pageSize.getWidth();
+  const margin = 14;
+  doc.setFillColor(11, 36, 62);
+  doc.rect(0, 0, pageW, 24, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(12.5);
+  doc.text(pdfSafe(heading), margin, 10);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(186, 230, 253);
+  const inst =
+    campus === 'ramos-arizpe'
+      ? 'Colegio de Bachilleres de Ramos Arizpe'
+      : 'Colegio de Bachilleres de Saltillo';
+  doc.text(pdfSafe(`${inst} · ${subtitle}`), margin, 16.5);
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(8);
+  doc.text(pdfSafe(`Impreso: ${new Date().toLocaleString('es-MX')}`), pageW - margin, 10, {
+    align: 'right',
+  });
+}
+
+function renderWrappedBlock(
+  doc: jsPDF,
+  title: string,
+  body: string,
+  startY: number,
+  options: { heading: string; subtitle: string; campus: string }
+): number {
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  const maxW = pageW - margin * 2;
+  let y = startY;
+
+  if (y > pageH - 28) {
+    doc.addPage();
+    drawDocumentHeader(doc, options.heading, options.subtitle, options.campus);
+    y = 32;
+  }
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9.5);
+  doc.setTextColor(11, 36, 62);
+  doc.text(pdfSafe(title), margin, y);
+  y += 4.5;
+  doc.setDrawColor(203, 213, 225);
+  doc.line(margin, y - 2, pageW - margin, y - 2);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(30, 41, 59);
+  const lines = doc.splitTextToSize(pdfSafe(body || 'Sin contenido registrado.'), maxW) as string[];
+  const lineH = 4.4;
+  for (const line of lines) {
+    if (y > pageH - 18) {
+      doc.addPage();
+      drawDocumentHeader(doc, options.heading, options.subtitle, options.campus);
+      y = 32;
+    }
+    doc.text(line, margin, y);
+    y += lineH;
+  }
+  return y + 4;
+}
+
+function appendPhotoPages(
+  doc: jsPDF,
+  photos: string[] | undefined,
+  options: { heading: string; subtitle: string; campus: string }
+): void {
+  if (!photos || photos.length === 0) return;
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 14;
+  const maxW = pageW - margin * 2;
+  const maxH = pageH - 46;
+
+  photos.forEach((dataUrl, idx) => {
+    if (!dataUrl.startsWith('data:image/')) return;
+    doc.addPage();
+    drawDocumentHeader(doc, options.heading, options.subtitle, options.campus);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.setTextColor(11, 36, 62);
+    doc.text(pdfSafe(`Anexo fotografico · Pagina ${idx + 1} de ${photos.length}`), margin, 32);
+    try {
+      const format = dataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(dataUrl, format, margin, 36, maxW, maxH, undefined, 'FAST');
+    } catch {
+      // ignore corrupted image preview
+    }
+  });
+}
+
+function addDocumentFootersAndSignatures(doc: jsPDF, teacherName: string): void {
+  const pageW = doc.internal.pageSize.getWidth();
+  const pageH = doc.internal.pageSize.getHeight();
+  const margin = 14;
+
+  // Signatures on last content page before footers
+  const sigY = pageH - 22;
+  doc.setDrawColor(100, 116, 139);
+  doc.line(margin + 12, sigY, margin + 82, sigY);
+  doc.line(pageW - margin - 82, sigY, pageW - margin - 12, sigY);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(71, 85, 105);
+  doc.text(pdfSafe(`Docente: ${teacherName || 'Firma'}`), margin + 47, sigY + 4.5, { align: 'center' });
+  doc.text(pdfSafe('Direccion / Coordinacion Academica'), pageW - margin - 47, sigY + 4.5, {
+    align: 'center',
+  });
+
+  const total = doc.getNumberOfPages();
+  for (let p = 1; p <= total; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text(pdfSafe(`Pagina ${p} de ${total}`), pageW - margin, pageH - 7, { align: 'right' });
+  }
+}
+
+export function exportPlanningPdf(
+  planning: AcademicPlanning,
+  options?: { photos?: string[]; observation?: string }
+): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const margin = 14;
+  const headerOpts = {
+    heading: 'PLANEACION DIDACTICA',
+    subtitle: `${PERIOD_LABELS[planning.periodType]} · ${planning.periodLabel}`,
+    campus: planning.campus,
+  };
+  drawDocumentHeader(doc, headerOpts.heading, headerOpts.subtitle, headerOpts.campus);
+
+  let y = 31;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(margin, y, pageW - margin * 2, 28, 1.5, 1.5, 'FD');
+
+  doc.setFontSize(8.5);
+  doc.setTextColor(51, 65, 85);
+  const score = getEffectiveScore(planning);
+  const vMeta = getVerdictMeta(getEffectiveVerdict(planning));
+  const leftMeta = [
+    `Docente: ${planning.teacherName}`,
+    `Materia: ${planning.subject}`,
+    `Grupo: ${planning.groupName}`,
+    `Plantel: ${campusLabel(planning.campus)}`,
+  ];
+  const rightMeta = [
+    `Periodo: ${planning.dateFrom} al ${planning.dateTo}`,
+    `Entrega: ${planning.submittedOnTime ? 'A tiempo' : 'Con retraso'}`,
+    `Archivo: ${planning.sourceFileName || 'Captura directa'}`,
+    `Cumplimiento: ${score >= 0 ? `${score}% (${vMeta.shortLabel})` : 'Pendiente'}`,
+  ];
+  leftMeta.forEach((line, idx) => {
+    doc.setFont('helvetica', idx === 0 ? 'bold' : 'normal');
+    doc.text(pdfSafe(line), margin + 4, y + 6.5 + idx * 5.6);
+  });
+  rightMeta.forEach((line, idx) => {
+    doc.setFont('helvetica', idx === 3 ? 'bold' : 'normal');
+    doc.text(pdfSafe(line), pageW / 2 + 2, y + 6.5 + idx * 5.6);
+  });
+  y += 35;
+
+  if (options?.observation) {
+    y = renderWrappedBlock(doc, 'Evaluacion de Cumplimiento', options.observation, y, headerOpts);
+  } else if (planning.aiSummary) {
+    y = renderWrappedBlock(doc, 'Resumen de Revision', planning.aiSummary, y, headerOpts);
+  }
+  if (planning.aiOutOfOrderNotes) {
+    y = renderWrappedBlock(doc, 'Tiempos y Secuencia', planning.aiOutOfOrderNotes, y, headerOpts);
+  }
+  if (planning.aiMissingTopics.length > 0) {
+    y = renderWrappedBlock(
+      doc,
+      'Temas o Puntos Faltantes',
+      planning.aiMissingTopics.join('\n- '),
+      y,
+      headerOpts
+    );
+  }
+  if (planning.adminComment) {
+    y = renderWrappedBlock(doc, 'Observaciones de Direccion', planning.adminComment, y, headerOpts);
+  }
+
+  renderWrappedBlock(doc, 'Contenido de la Planeacion', planning.extractedText, y, headerOpts);
+  appendPhotoPages(doc, options?.photos, headerOpts);
+  addDocumentFootersAndSignatures(doc, planning.teacherName);
+
+  const safeFile = pdfSafe(`${planning.subject}_${planning.groupName}_${planning.dateFrom}`)
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 60);
+  doc.save(`Planeacion_${safeFile || 'documento'}.pdf`);
+}
+
+export function exportClassPdf(
+  cls: AcademicClass,
+  options?: { linkedPlanningLabel?: string; photos?: string[]; observation?: string }
+): void {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+  const pageW = doc.internal.pageSize.getWidth();
+  const margin = 14;
+  const headerOpts = {
+    heading: 'CLASE DIARIA',
+    subtitle: `${cls.classDate} · ${cls.title}`,
+    campus: cls.campus,
+  };
+  drawDocumentHeader(doc, headerOpts.heading, headerOpts.subtitle, headerOpts.campus);
+
+  let y = 31;
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(margin, y, pageW - margin * 2, 28, 1.5, 1.5, 'FD');
+
+  doc.setFontSize(8.5);
+  doc.setTextColor(51, 65, 85);
+  const score = getEffectiveScore(cls);
+  const vMeta = getVerdictMeta(getEffectiveVerdict(cls));
+  const leftMeta = [
+    `Docente: ${cls.teacherName}`,
+    `Materia: ${cls.subject}`,
+    `Grupo: ${cls.groupName}`,
+    `Plantel: ${campusLabel(cls.campus)}`,
+  ];
+  const rightMeta = [
+    `Fecha: ${cls.classDate}${cls.weekLabel ? ` (${cls.weekLabel})` : ''}`,
+    `Planeacion: ${options?.linkedPlanningLabel || 'Sin vincular'}`,
+    `Entrega: ${cls.submittedOnTime ? 'A tiempo' : 'Con retraso'}`,
+    `Cumplimiento: ${score >= 0 ? `${score}% (${vMeta.shortLabel})` : 'Pendiente'}`,
+  ];
+  leftMeta.forEach((line, idx) => {
+    doc.setFont('helvetica', idx === 0 ? 'bold' : 'normal');
+    doc.text(pdfSafe(line), margin + 4, y + 6.5 + idx * 5.6);
+  });
+  rightMeta.forEach((line, idx) => {
+    doc.setFont('helvetica', idx === 3 ? 'bold' : 'normal');
+    doc.text(pdfSafe(line), pageW / 2 + 2, y + 6.5 + idx * 5.6);
+  });
+  y += 35;
+
+  if (options?.observation) {
+    y = renderWrappedBlock(doc, 'Evaluacion de Cumplimiento', options.observation, y, headerOpts);
+  } else if (cls.aiSummary) {
+    y = renderWrappedBlock(doc, 'Resumen de Revision', cls.aiSummary, y, headerOpts);
+  }
+  if (cls.aiMissingTopics.length > 0) {
+    y = renderWrappedBlock(
+      doc,
+      'Puntos Faltantes vs Planeacion',
+      cls.aiMissingTopics.join('\n- '),
+      y,
+      headerOpts
+    );
+  }
+  if (cls.externalPlatformUrl) {
+    y = renderWrappedBlock(doc, 'Enlace Moodle / Plataforma', cls.externalPlatformUrl, y, headerOpts);
+  }
+  if (cls.adminComment) {
+    y = renderWrappedBlock(doc, 'Observaciones de Direccion', cls.adminComment, y, headerOpts);
+  }
+
+  renderWrappedBlock(doc, 'Contenido de la Clase Diaria', cls.extractedText, y, headerOpts);
+  appendPhotoPages(doc, options?.photos, headerOpts);
+  addDocumentFootersAndSignatures(doc, cls.teacherName);
+
+  const safeFile = pdfSafe(`${cls.subject}_${cls.groupName}_${cls.classDate}`)
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 60);
+  doc.save(`Clase_Diaria_${safeFile || 'documento'}.pdf`);
+}
+

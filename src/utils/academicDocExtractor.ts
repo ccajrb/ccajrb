@@ -204,3 +204,120 @@ export async function extractTextFromAcademicFile(file: File): Promise<Extracted
 
   throw new Error('Formato no soportado. Sube un archivo Word (.docx), PDF (.pdf) o texto (.txt).');
 }
+
+const MAX_IMAGE_BYTES = 18 * 1024 * 1024;
+const MAX_IMAGE_DIM = 1600;
+
+export async function compressImageToDataUrl(file: File): Promise<string> {
+  if (file.size > MAX_IMAGE_BYTES) {
+    throw new Error('La fotografía excede el límite de 18 MB.');
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('No se pudo abrir la fotografía seleccionada.'));
+      el.src = objectUrl;
+    });
+
+    const scale = Math.min(1, MAX_IMAGE_DIM / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('No se pudo procesar la fotografía en el navegador.');
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function extractImageTextViaServer(dataUrl: string): Promise<string | null> {
+  const user = auth.currentUser;
+  if (!user) return null;
+  try {
+    const token = await user.getIdToken();
+    const res = await fetch('/api/academic/extract-image', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ base64Data: dataUrl }),
+    });
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('application/json')) return null;
+    const payload = (await res.json().catch(() => null)) as { text?: string } | null;
+    if (!res.ok || !payload) return null;
+    const text = normalizeExtractedText(payload.text || '');
+    return text.length >= 5 ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+async function extractImageTextLocally(
+  dataUrl: string,
+  onProgress?: (pct: number) => void
+): Promise<string> {
+  const { createWorker } = await import('tesseract.js');
+  const worker = await createWorker('spa', 1, {
+    logger: (m: { status?: string; progress?: number }) => {
+      if (onProgress && typeof m.progress === 'number') {
+        const pct = Math.max(5, Math.min(99, Math.round(m.progress * 100)));
+        if (m.status === 'recognizing text') {
+          onProgress(pct);
+        }
+      }
+    },
+  });
+  try {
+    const { data } = await worker.recognize(dataUrl);
+    return normalizeExtractedText(data?.text || '');
+  } finally {
+    await worker.terminate().catch(() => undefined);
+  }
+}
+
+export async function extractTextFromCameraImage(
+  file: File,
+  onProgress?: (pct: number) => void
+): Promise<ExtractedDocumentResult & { previewDataUrl: string }> {
+  const fileName = (file.name || `foto_${Date.now()}.jpg`).slice(0, 200);
+  const lower = fileName.toLowerCase();
+  const isImage =
+    file.type.startsWith('image/') ||
+    /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(lower);
+  if (!isImage) {
+    throw new Error('Selecciona o toma una fotografía válida (JPG, PNG o WebP).');
+  }
+
+  onProgress?.(5);
+  const previewDataUrl = await compressImageToDataUrl(file);
+  onProgress?.(15);
+
+  // Try multimodal server OCR first (best for handwriting), then fall back to in-browser Spanish OCR
+  const serverText = await extractImageTextViaServer(previewDataUrl);
+  if (serverText) {
+    onProgress?.(100);
+    return { text: serverText, fileType: 'txt', fileName, previewDataUrl };
+  }
+
+  try {
+    const localText = await extractImageTextLocally(previewDataUrl, onProgress);
+    onProgress?.(100);
+    return { text: localText, fileType: 'txt', fileName, previewDataUrl };
+  } catch {
+    onProgress?.(100);
+    return { text: '', fileType: 'txt', fileName, previewDataUrl };
+  }
+}
+
