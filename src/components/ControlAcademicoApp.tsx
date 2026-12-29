@@ -29,6 +29,7 @@ import {
   Loader2,
   LogOut,
   Mail,
+  MessageCircle,
   Pencil,
   Plus,
   Printer,
@@ -261,6 +262,21 @@ function semesterSortRank(semester: string): number {
   return 99;
 }
 
+function normalizeWaPhone(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length === 10) return `52${digits}`;
+  return digits;
+}
+
+function buildWhatsAppAlertUrl(phoneRaw: string, message: string): string {
+  const cleanPhone = normalizeWaPhone(phoneRaw);
+  const encoded = encodeURIComponent(message);
+  return cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${encoded}`
+    : `https://wa.me/?text=${encoded}`;
+}
+
 export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaultCampusId }) => {
   // Auth state
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
@@ -298,6 +314,13 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
   const [filterVerdict, setFilterVerdict] = useState<string>('todos');
   const [searchQuery, setSearchQuery] = useState('');
   const [showBonusConfig, setShowBonusConfig] = useState(false);
+  const [alertWhatsapp, setAlertWhatsapp] = useState<string>(() => {
+    try {
+      return localStorage.getItem('cbds_academic_alert_whatsapp_v1') || '';
+    } catch {
+      return '';
+    }
+  });
   const [bonusConfig, setBonusConfig] = useState<BonusConfig>(() => {
     try {
       const raw = localStorage.getItem('cbds_academic_bonus_config_v1');
@@ -324,6 +347,14 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
       // ignore storage write error
     }
   }, [bonusConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('cbds_academic_alert_whatsapp_v1', alertWhatsapp);
+    } catch {
+      // ignore storage write error
+    }
+  }, [alertWhatsapp]);
 
   // Reviews tab state
   const [reviewFilter, setReviewFilter] = useState<'todas' | 'planeaciones' | 'clases' | 'pendientes' | 'no_cumple'>('todas');
@@ -2035,8 +2066,53 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                   }`}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" />
-                  <span>Regla de bono</span>
+                  <span>Regla de bono y WhatsApp</span>
                 </button>
+                {(() => {
+                  const alerts = filteredComplianceRows.filter((r) => {
+                    const b = r.bonus || computeBonusForRow(r, bonusConfig);
+                    return (
+                      b.tier === 'sin_bono' ||
+                      b.tier === 'parcial' ||
+                      (r.onTimePct >= 0 && r.onTimePct < 100)
+                    );
+                  });
+                  const header = `ALERTA CONTROL ACADÉMICO (${currentFilterLabel})\nFecha: ${new Date().toLocaleDateString('es-MX')}\n`;
+                  const body =
+                    alerts.length === 0
+                      ? 'Sin incumplimientos registrados en este filtro.'
+                      : `Docentes con observaciones o bono afectado (${alerts.length}):\n\n` +
+                        alerts
+                          .slice(0, 15)
+                          .map((r, i) => {
+                            const b = r.bonus || computeBonusForRow(r, bonusConfig);
+                            const amountPart =
+                              bonusConfig.baseAmount > 0
+                                ? ` ($${b.amount.toLocaleString('es-MX')})`
+                                : '';
+                            return `${i + 1}. ${r.assignment.teacherName} — ${r.assignment.groupName} · ${r.assignment.subject}\n   Plan: ${r.planningAvgScore >= 0 ? `${r.planningAvgScore}%` : 'Pend.'} | Clase: ${r.classAvgScore >= 0 ? `${r.classAvgScore}%` : 'Pend.'} | Punt.: ${r.onTimePct >= 0 ? `${r.onTimePct}%` : '-'}\n   Bono: ${b.label}${amountPart}\n   Motivo: ${b.reason}`;
+                          })
+                          .join('\n\n') +
+                        (alerts.length > 15 ? `\n\n...y ${alerts.length - 15} docente(s) más.` : '');
+                  return (
+                    <a
+                      href={buildWhatsAppAlertUrl(alertWhatsapp, `${header}\n${body}`)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-xs font-bold text-white"
+                      title={
+                        alertWhatsapp
+                          ? `Enviar resumen por WhatsApp al ${alertWhatsapp}`
+                          : 'Abrir WhatsApp con el resumen de incumplimientos'
+                      }
+                    >
+                      <MessageCircle className="w-3.5 h-3.5" />
+                      <span>
+                        Resumen WhatsApp{alerts.length > 0 ? ` (${alerts.length})` : ''}
+                      </span>
+                    </a>
+                  );
+                })()}
                 <button
                   type="button"
                   onClick={() =>
@@ -2162,17 +2238,30 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                     />
                   </label>
                 </div>
-                <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-800 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={bonusConfig.requireOnTimeForFull}
-                    onChange={(e) =>
-                      setBonusConfig((prev) => ({ ...prev, requireOnTimeForFull: e.target.checked }))
-                    }
-                    className="rounded border-amber-400 text-[#0B243E]"
-                  />
-                  <span>Exigir puntualidad 100% en entregas para otorgar bono completo</span>
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-amber-200/80">
+                  <label className="inline-flex items-center gap-2 text-[11px] font-medium text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bonusConfig.requireOnTimeForFull}
+                      onChange={(e) =>
+                        setBonusConfig((prev) => ({ ...prev, requireOnTimeForFull: e.target.checked }))
+                      }
+                      className="rounded border-amber-400 text-[#0B243E]"
+                    />
+                    <span>Exigir puntualidad 100% en entregas para otorgar bono completo</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-[11px] font-semibold text-emerald-950">
+                    <MessageCircle className="w-3.5 h-3.5 text-[#1fb85a] shrink-0" />
+                    <span className="whitespace-nowrap">WhatsApp de alertas (Dirección):</span>
+                    <input
+                      type="tel"
+                      value={alertWhatsapp}
+                      onChange={(e) => setAlertWhatsapp(e.target.value)}
+                      placeholder="Ej. 8441234567"
+                      className="w-36 px-2.5 py-1 text-xs rounded-lg border border-emerald-300 bg-white font-normal"
+                    />
+                  </label>
+                </div>
               </div>
             )}
 
@@ -2332,7 +2421,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                               {row.overallScore >= 0 ? `${row.overallScore}% · ${vMeta.shortLabel}` : 'Pendiente'}
                             </span>
                           </td>
-                          <td className="py-3 px-4 text-center max-w-[230px]">
+                          <td className="py-3 px-4 text-center max-w-[240px]">
                             <div className="flex flex-col items-center gap-1">
                               <span
                                 className={`inline-flex items-center px-2.5 py-1 rounded-full border text-[11px] font-bold whitespace-nowrap ${bonus.badgeClass}`}
@@ -2345,6 +2434,30 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                               <span className="text-[10px] leading-snug text-slate-500 text-center">
                                 {bonus.reason}
                               </span>
+                              {(bonus.tier === 'sin_bono' ||
+                                bonus.tier === 'parcial' ||
+                                (row.onTimePct >= 0 && row.onTimePct < 100)) && (
+                                <a
+                                  href={buildWhatsAppAlertUrl(
+                                    alertWhatsapp,
+                                    `ALERTA DE CUMPLIMIENTO ACADÉMICO\n` +
+                                      `Plantel: ${campusName(row.assignment.campus)}\n` +
+                                      `Docente: ${row.assignment.teacherName}\n` +
+                                      `Grupo y materia: ${row.assignment.groupName} · ${row.assignment.subject}\n` +
+                                      `Planeación: ${row.planningAvgScore >= 0 ? `${row.planningAvgScore}%` : 'Pendiente'}\n` +
+                                      `Clase diaria: ${row.classAvgScore >= 0 ? `${row.classAvgScore}%` : 'Pendiente'}\n` +
+                                      `Puntualidad: ${row.onTimePct >= 0 ? `${row.onTimePct}%` : '-'}\n` +
+                                      `Estatus de bono: ${bonus.label}${bonusConfig.baseAmount > 0 && bonus.tier !== 'pendiente' ? ` ($${bonus.amount.toLocaleString('es-MX')})` : ''}\n` +
+                                      `Motivo: ${bonus.reason}`
+                                  )}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#25D366] hover:bg-[#1fb85a] text-[10px] font-bold text-white"
+                                >
+                                  <MessageCircle className="w-3 h-3" />
+                                  <span>Alertar WhatsApp</span>
+                                </a>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -3341,6 +3454,32 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                           <Printer className="w-3.5 h-3.5" />
                           <span>Imprimir / PDF</span>
                         </button>
+                        {effScore >= 0 &&
+                          (effScore < bonusConfig.fullMinPct || !item.data.submittedOnTime) && (
+                            <a
+                              href={buildWhatsAppAlertUrl(
+                                alertWhatsapp,
+                                `ALERTA DE INCUMPLIMIENTO\n` +
+                                  `Plantel: ${campusName(item.data.campus)}\n` +
+                                  `Tipo: ${item.kind === 'planning' ? `Planeación (${item.data.periodLabel})` : `Clase diaria (${formatDateEs(item.data.classDate)} · ${item.data.title})`}\n` +
+                                  `Docente: ${item.data.teacherName}\n` +
+                                  `Grupo y materia: ${item.data.groupName} · ${item.data.subject}\n` +
+                                  `Cumplimiento: ${effScore}% (mínimo bono completo: ${bonusConfig.fullMinPct}%)\n` +
+                                  `Puntualidad: ${item.data.submittedOnTime ? 'A tiempo' : 'Con retraso'}\n` +
+                                  (item.data.aiMissingTopics.length > 0
+                                    ? `Faltantes: ${item.data.aiMissingTopics.slice(0, 6).join(', ')}\n`
+                                    : '') +
+                                  `Aviso: Puede afectar el bono variable académico.`
+                              )}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-xs font-bold"
+                              title="Enviar alerta por WhatsApp a Dirección"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>WhatsApp</span>
+                            </a>
+                          )}
                         <button
                           type="button"
                           onClick={() =>
@@ -3515,13 +3654,55 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                                 Archivo: {item.data.sourceFileName}
                               </span>
                             )}
-                            <button
-                              type="button"
-                              onClick={() => handleSaveAdminReview(item)}
-                              className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
-                            >
-                              Guardar dictamen
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {(() => {
+                                const teacherRec = teachers.find(
+                                  (t) => t.uid === item.data.teacherUid
+                                );
+                                const msg =
+                                  `REVISIÓN DE ${item.kind === 'planning' ? 'PLANEACIÓN' : 'CLASE DIARIA'}\n` +
+                                  `Docente: ${item.data.teacherName}\n` +
+                                  `Grupo y materia: ${item.data.groupName} · ${item.data.subject}\n` +
+                                  `Entrega: ${item.kind === 'planning' ? item.data.periodLabel : `${formatDateEs(item.data.classDate)} · ${item.data.title}`}\n` +
+                                  `Cumplimiento: ${effScore >= 0 ? `${effScore}%` : 'Pendiente'}\n` +
+                                  `Puntualidad: ${item.data.submittedOnTime ? 'A tiempo' : 'Con retraso'}\n` +
+                                  (draft.comment.trim() ? `Observación Dirección: ${draft.comment.trim()}\n` : '') +
+                                  (item.data.aiMissingTopics.length > 0
+                                    ? `Faltantes: ${item.data.aiMissingTopics.slice(0, 6).join(', ')}\n`
+                                    : '');
+                                return (
+                                  <>
+                                    {teacherRec?.phoneDisplay && (
+                                      <a
+                                        href={buildWhatsAppAlertUrl(teacherRec.phoneDisplay, msg)}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-xs font-semibold"
+                                      >
+                                        <MessageCircle className="w-3.5 h-3.5" />
+                                        <span>Avisar al docente</span>
+                                      </a>
+                                    )}
+                                    <a
+                                      href={buildWhatsAppAlertUrl(alertWhatsapp, msg)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-xs font-bold"
+                                    >
+                                      <MessageCircle className="w-3.5 h-3.5" />
+                                      <span>Enviar a Dirección</span>
+                                    </a>
+                                  </>
+                                );
+                              })()}
+                              <button
+                                type="button"
+                                onClick={() => handleSaveAdminReview(item)}
+                                className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold cursor-pointer"
+                              >
+                                Guardar dictamen
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -4106,6 +4287,20 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                     ))}
                   </ul>
                 )}
+                {lastPlanningFeedback.warning && (
+                  <a
+                    href={buildWhatsAppAlertUrl(
+                      alertWhatsapp,
+                      `ALERTA DE PLANEACIÓN\nDocente: ${authCtx?.fullName || 'Docente'}\nCoincidencia: ${lastPlanningFeedback.score}%\n${lastPlanningFeedback.warning}`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Avisar por WhatsApp</span>
+                  </a>
+                )}
               </div>
             )}
           </form>
@@ -4197,6 +4392,25 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                       </p>
                     )}
                     <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      {warning && (
+                        <a
+                          href={buildWhatsAppAlertUrl(
+                            alertWhatsapp,
+                            `ALERTA DE PLANEACIÓN\n` +
+                              `Docente: ${p.teacherName}\n` +
+                              `Grupo y materia: ${p.groupName} · ${p.subject}\n` +
+                              `Periodo: ${p.periodLabel} (${formatDateEs(p.dateFrom)} al ${formatDateEs(p.dateTo)})\n` +
+                              `Cumplimiento: ${score}%\n` +
+                              `${warning}`
+                          )}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>Avisar por WhatsApp</span>
+                        </a>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
@@ -4532,6 +4746,20 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                     ))}
                   </ul>
                 )}
+                {lastClassFeedback.warning && (
+                  <a
+                    href={buildWhatsAppAlertUrl(
+                      alertWhatsapp,
+                      `ALERTA DE CLASE DIARIA\nDocente: ${authCtx?.fullName || 'Docente'}\nCoincidencia: ${lastClassFeedback.score}%\n${lastClassFeedback.warning}`
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Avisar por WhatsApp</span>
+                  </a>
+                )}
               </div>
             )}
           </form>
@@ -4629,6 +4857,25 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
+                        {warning && (
+                          <a
+                            href={buildWhatsAppAlertUrl(
+                              alertWhatsapp,
+                              `ALERTA DE CLASE DIARIA\n` +
+                                `Docente: ${c.teacherName}\n` +
+                                `Grupo y materia: ${c.groupName} · ${c.subject}\n` +
+                                `Clase: ${c.title} (${formatDateEs(c.classDate)})\n` +
+                                `Cumplimiento: ${score}%\n` +
+                                `${warning}`
+                            )}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb85a] text-white text-[11px] font-bold"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>Avisar por WhatsApp</span>
+                          </a>
+                        )}
                         <button
                           type="button"
                           onClick={() => {
