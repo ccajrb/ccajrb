@@ -104,24 +104,24 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
         </p>
 
         {/* Dual Action CTAs */}
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3.5">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <button
             type="button"
             onClick={onOpenPayment}
-            className={`px-6 py-2.5 text-sm font-bold ${theme.primaryText} bg-amber-400 hover:bg-amber-300 rounded-lg shadow-sm transition-all duration-150 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300`}
+            className={`max-w-full px-5 sm:px-6 py-2.5 text-sm font-bold ${theme.primaryText} bg-amber-400 hover:bg-amber-300 rounded-lg shadow-sm transition-all duration-150 hover:-translate-y-0.5 whitespace-normal sm:whitespace-nowrap text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300`}
           >
             Pagar en línea
           </button>
           <button
             type="button"
             onClick={onOpenInquiry}
-            className={`px-6 py-2.5 text-sm font-semibold ${theme.primaryText} ${theme.heroSecondaryBtnBg} rounded-lg shadow-sm transition-all duration-150 hover:-translate-y-0.5 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
+            className={`max-w-full px-5 sm:px-6 py-2.5 text-sm font-semibold ${theme.primaryText} ${theme.heroSecondaryBtnBg} rounded-lg shadow-sm transition-all duration-150 hover:-translate-y-0.5 whitespace-normal sm:whitespace-nowrap text-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white`}
           >
             Solicitar información
           </button>
           <a
             href="/catalogo/"
-            className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 rounded-lg shadow-sm transition-all duration-150 hover:-translate-y-0.5 whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
+            className="max-w-full inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/60 rounded-lg shadow-sm transition-all duration-150 hover:-translate-y-0.5 whitespace-normal sm:whitespace-nowrap text-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-300"
           >
             <BookOpen className="w-4 h-4 shrink-0" />
             <span>Área Docente</span>
@@ -148,9 +148,9 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <button
               type="button"
               onClick={() => jumpToChapter(0)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 ${theme.primaryText} text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto whitespace-nowrap`}
+              className={`max-w-full inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-400 hover:bg-amber-300 ${theme.primaryText} text-xs font-bold transition-colors cursor-pointer self-start sm:self-auto whitespace-normal sm:whitespace-nowrap text-left`}
             >
-              <PlayCircle className="w-4 h-4" />
+              <PlayCircle className="w-4 h-4 shrink-0" />
               <span>Reproducir video con audio</span>
             </button>
           </div>

@@ -107,10 +107,10 @@ export const CampanasTrainingGuide: React.FC<CampanasTrainingGuideProps> = ({
                 </h3>
               </div>
 
-              {(sec.id === 'general' || sec.id === 'imprimir-qr' || sec.id === 'excel' || sec.id === 'qr-fotos' || sec.id === 'whatsapp') && (
+              {(sec.id === 'general' || sec.id === 'descargar-contactos' || sec.id === 'imprimir-qr' || sec.id === 'excel' || sec.id === 'qr-fotos' || sec.id === 'whatsapp') && (
                 <button
                   type="button"
-                  onClick={sec.id === 'general' ? onOpenGeneral : onOpenSecundarias}
+                  onClick={sec.id === 'general' || sec.id === 'descargar-contactos' ? onOpenGeneral : onOpenSecundarias}
                   className="print:hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-white cursor-pointer whitespace-nowrap"
                 >
                   <span>Practicar aquí</span>

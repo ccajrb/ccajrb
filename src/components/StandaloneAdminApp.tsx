@@ -429,7 +429,7 @@ export const StandaloneAdminApp: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
+    <div className="min-h-screen max-w-full overflow-x-clip bg-slate-100 text-slate-900 flex flex-col">
       {/* Top Bar (PC + Android) */}
       <header className="sticky top-0 z-30 bg-[#0B243E] text-white border-b border-white/10 shadow-sm">
         <div className="px-3 sm:px-5 py-3 flex items-center justify-between gap-2">

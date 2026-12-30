@@ -1762,20 +1762,20 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
           <div
             role="tablist"
             aria-label="Módulo de aspirantes"
-            className="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-xl bg-white border border-slate-200 shadow-xs"
+            className="flex flex-wrap sm:inline-flex items-center gap-1.5 p-1.5 rounded-xl bg-white border border-slate-200 shadow-xs w-full sm:w-auto max-w-full"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'registro'}
               onClick={() => setActiveTab('registro')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-left ${
                 activeTab === 'registro'
                   ? `${theme.primaryBg} text-white shadow-xs`
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <UserPlus className="w-4 h-4" />
+              <UserPlus className="w-4 h-4 shrink-0" />
               <span>1. Registro de Aspirante</span>
             </button>
 
@@ -1784,13 +1784,13 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
               role="tab"
               aria-selected={activeTab === 'revision'}
               onClick={() => setActiveTab('revision')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-left ${
                 activeTab === 'revision'
                   ? `${theme.primaryBg} text-white shadow-xs`
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <ClipboardCheck className="w-4 h-4" />
+              <ClipboardCheck className="w-4 h-4 shrink-0" />
               <span>2. Revisión de Documentos</span>
               {activeApplicant && (
                 <span className="font-mono tabular-nums text-[11px] opacity-85">
@@ -1804,13 +1804,13 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
               role="tab"
               aria-selected={activeTab === 'impresion'}
               onClick={() => setActiveTab('impresion')}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-left ${
                 activeTab === 'impresion'
                   ? `${theme.primaryBg} text-white shadow-xs`
                   : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
               }`}
             >
-              <Printer className="w-4 h-4" />
+              <Printer className="w-4 h-4 shrink-0" />
               <span>3. Impresión de Documentos</span>
             </button>
           </div>
@@ -2054,7 +2054,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                         role="tab"
                         aria-selected={active}
                         onClick={() => setAdminSection(item.id)}
-                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-left ${
                           active
                             ? `${theme.primaryBg} text-white shadow-xs`
                             : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -2065,19 +2065,19 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                       </button>
                     );
                   })}
-                  <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+                  <div className="flex flex-wrap items-center gap-2 sm:ml-auto max-w-full">
                     <a
                       href="/admin/?modulo=academico"
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#0B243E] transition-colors whitespace-nowrap shadow-xs"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#0B243E] transition-colors whitespace-normal sm:whitespace-nowrap text-left shadow-xs"
                     >
-                      <GraduationCap className="w-3.5 h-3.5" />
+                      <GraduationCap className="w-3.5 h-3.5 shrink-0" />
                       <span>Control Académico (Planeación)</span>
                     </a>
                     <a
                       href="/admin/?modulo=contratos_rh"
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0B243E] hover:bg-[#13365a] text-white transition-colors whitespace-nowrap shadow-xs"
+                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0B243E] hover:bg-[#13365a] text-white transition-colors whitespace-normal sm:whitespace-nowrap text-left shadow-xs"
                     >
-                      <FileText className="w-3.5 h-3.5 text-amber-400" />
+                      <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                       <span>Contratos RH / Servicios</span>
                     </a>
                   </div>

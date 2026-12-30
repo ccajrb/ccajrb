@@ -18,6 +18,7 @@ interface NavbarProps {
   isAdminLoggedIn?: boolean;
   onAdminLogout?: () => void;
   advisors?: AdvisorContact[];
+  visitorCount?: string;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -29,6 +30,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   isAdminLoggedIn = false,
   onAdminLogout,
   advisors = DEFAULT_ADVISOR_CONTACTS,
+  visitorCount,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { theme } = campus;
@@ -82,13 +84,25 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
             </div>
 
-            <a
-              href="/catalogo/"
-              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-[11px] font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0"
-            >
-              <BookOpen className="w-3.5 h-3.5 shrink-0" />
-              <span>Área Docente · Catálogo</span>
-            </a>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <a
+                href="/catalogo/"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 border border-emerald-300/50 text-[11px] font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0"
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Área Docente · Catálogo</span>
+              </a>
+              {visitorCount && (
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white/10 border border-amber-300/40 font-mono tabular-nums text-[11px] shrink-0">
+                  <span className="uppercase tracking-wider text-slate-200 font-semibold">
+                    VISITAS:
+                  </span>
+                  <span className="font-bold text-amber-300 tracking-widest">
+                    {visitorCount}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="mt-1.5 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] text-slate-300 tabular-nums">
@@ -123,9 +137,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
       {/* Main 3-Zone Sticky Navigation Bar */}
       <header
-        className={`sticky top-0 z-40 ${theme.stickyHeaderBg} backdrop-blur-md border-b ${theme.stickyHeaderBorder} shadow-xs`}
+        className={`sticky top-0 z-40 w-full max-w-full overflow-x-clip ${theme.stickyHeaderBg} backdrop-blur-md border-b ${theme.stickyHeaderBorder} shadow-xs`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4 xl:gap-6">
+        <div className="max-w-[1400px] mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2 sm:gap-3 xl:gap-4 min-w-0">
           {/* Zone 1: Brand Wordmark */}
           <a
             href="#inicio"
@@ -133,10 +147,13 @@ export const Navbar: React.FC<NavbarProps> = ({
               e.preventDefault();
               scrollToSection('inicio');
             }}
-            className="flex items-center gap-2.5 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 rounded-md"
+            className="flex items-center gap-2 min-w-0 shrink focus-visible:outline-2 focus-visible:outline-offset-4 rounded-md"
           >
-            <SchoolCrest className="w-9 h-10 shrink-0" logoSrc={campus.logo} alt={campus.logoAlt} />
-            <span className={`font-bold text-sm xl:text-base tracking-tight ${theme.primaryText} whitespace-nowrap`}>
+            <SchoolCrest className="w-8 h-9 sm:w-9 sm:h-10 shrink-0" logoSrc={campus.logo} alt={campus.logoAlt} />
+            <span className={`font-bold text-sm sm:text-[15px] tracking-tight ${theme.primaryText} truncate sm:hidden`}>
+              {campus.shortName}
+            </span>
+            <span className={`hidden sm:inline font-bold text-sm xl:text-[15px] tracking-tight ${theme.primaryText} truncate`}>
               {campus.name}
             </span>
           </a>
@@ -144,7 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Zone 2: Concise Single-Line Navigation Links */}
           <nav
             aria-label="Navegación principal"
-            className="hidden lg:flex items-center gap-2.5 xl:gap-4 text-xs xl:text-[13px] font-medium text-slate-600"
+            className="hidden xl:flex items-center gap-2 2xl:gap-3.5 text-xs 2xl:text-[13px] font-medium text-slate-600 shrink-0"
           >
             <a
               href="#modalidades"
@@ -210,10 +227,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             {isAdminLoggedIn && (
               <a
                 href="/admin/?modulo=academico"
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-bold text-[#0B243E] transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-bold text-[#0B243E] transition-colors whitespace-nowrap shrink-0"
               >
                 <GraduationCap className="w-3.5 h-3.5" />
-                <span>Control Académico</span>
+                <span>Académico</span>
               </a>
             )}
             {isAdminLoggedIn && onAdminLogout && (
@@ -229,13 +246,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           </nav>
 
           {/* Zone 3: Student Classes Portal + Primary Inquiry CTA */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <a
               href={classesHref}
               target="_blank"
               rel="noopener noreferrer"
               title={`Portal de clases para alumnos activos (${classesHref})`}
-              className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
+              className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors whitespace-nowrap shrink-0 shadow-xs"
             >
               <GraduationCap className="w-3.5 h-3.5 shrink-0" />
               <span>Entrar a clases</span>
@@ -245,15 +262,15 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               type="button"
               onClick={onOpenInquiry}
-              className={`hidden sm:inline-flex items-center justify-center px-3.5 py-2 text-xs font-semibold ${theme.primaryText} bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs`}
+              className={`hidden md:inline-flex items-center justify-center px-3 py-2 text-xs font-semibold ${theme.primaryText} bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs`}
             >
-              Solicitar información
+              Solicitar info
             </button>
 
             <button
               type="button"
               onClick={() => setMobileOpen((prev) => !prev)}
-              className="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="xl:hidden inline-flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-lg text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
               aria-label={mobileOpen ? 'Cerrar menú' : 'Abrir menú'}
               aria-expanded={mobileOpen}
             >
@@ -262,9 +279,9 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Mobile Drawer */}
+        {/* Mobile / Laptop Drawer */}
         {mobileOpen && (
-          <div className="lg:hidden bg-white border-t border-slate-200 px-4 py-4 space-y-2">
+          <div className="xl:hidden bg-white border-t border-slate-200 px-4 py-4 space-y-2">
             <a
               href={classesHref}
               target="_blank"

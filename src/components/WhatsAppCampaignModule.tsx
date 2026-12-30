@@ -38,6 +38,7 @@ import {
   type ParsedContactCandidate,
   type WhatsAppCampaign,
 } from '../utils/campaignContacts';
+import { PhoneContactsExportGuide } from './PhoneContactsExportGuide';
 
 export interface PlantApplicantImportItem {
   id: string;
@@ -786,6 +787,16 @@ export const WhatsAppCampaignModule: React.FC<WhatsAppCampaignModuleProps> = ({
         )}
       </div>
 
+      {/* End-to-End Workflow & Phone Contacts Export Guide */}
+      <PhoneContactsExportGuide
+        defaultExpanded={activeCampaign.contacts.length === 0}
+        onSelectImportMode={(mode) => {
+          setImportMode(mode);
+          setImportError('');
+          setImportFeedback('');
+        }}
+      />
+
       {/* KPI Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         {[
@@ -1190,8 +1201,11 @@ export const WhatsAppCampaignModule: React.FC<WhatsAppCampaignModuleProps> = ({
                   <p className="text-xs font-bold text-slate-800">
                     Sube archivo de contactos (.vcf) de tu teléfono
                   </p>
-                  <p className="text-[11px] text-slate-500">
-                    En tu celular entra a <strong>Contactos → Ajustes → Exportar (.vcf)</strong> y súbelo aquí directamente sin usar Excel.
+                  <p className="text-[11px] text-slate-500 leading-relaxed">
+                    <strong>Android:</strong> Contactos → Corregir y administrar → Exportar a archivo (.vcf).<br />
+                    <strong>Samsung:</strong> Contactos → ≡ → Administrar contactos → Exportar.<br />
+                    <strong>iPhone:</strong> icloud.com/contacts → ⚙ → Exportar vCard (.vcf).<br />
+                    Revisa arriba la guía detallada por dispositivo.
                   </p>
                 </div>
                 <input

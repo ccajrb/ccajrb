@@ -206,29 +206,67 @@ export const CAMPANAS_GUIDE_SECTIONS: GuideSection[] = [
     ],
   },
   {
-    id: 'general',
+    id: 'descargar-contactos',
     code: '8',
-    title: 'Campaña General WhatsApp (avisos masivos o contactos del cel)',
-    subtitle: 'Úsalo para recordatorios generales, eventos o listas que no son fichas de secundarias.',
+    title: 'Descargar contactos del celular (Android, Samsung, iPhone y PC)',
+    subtitle: 'Cómo sacar los números telefónicos del celular del plantel para subirlos aquí sin teclear uno por uno.',
+    whereToClick: 'Tu celular (app Contactos) o contacts.google.com / icloud.com',
+    steps: [
+      {
+        title: 'En Android (Google Contactos)',
+        detail: 'Abre la app "Contactos" → toca "Corregir y administrar" (o el menú ≡ arriba a la izquierda) → "Exportar a un archivo" (o Ajustes → Exportar). Elige la cuenta Gmail o "Teléfono" y guarda el archivo .vcf en Descargas.',
+        tip: 'Si tienes contactos personales mezclados, crea antes una etiqueta llamada "Prospectos" para exportar solo esos.',
+      },
+      {
+        title: 'En Samsung Galaxy',
+        detail: 'Abre la app "Contactos" → menú ≡ → "Administrar contactos" → "Importar o exportar contactos" → "Exportar" → "Almacenamiento interno" (genera un archivo .vcf en Descargas).',
+      },
+      {
+        title: 'En iPhone (iCloud desde la PC o directo en el celular)',
+        detail: 'En la computadora entra a icloud.com/contacts → selecciona los contactos (o engranaje ⚙ → "Seleccionar todos") → engranaje ⚙ → "Exportar vCard…" para bajar el archivo .vcf. En iPhone también puedes ir a Contactos → Listas → mantener presionada la lista → "Exportar".',
+      },
+      {
+        title: 'Desde Google Contacts en la computadora (Excel / CSV)',
+        detail: 'Entra a contacts.google.com con el Gmail del plantel → selecciona los contactos o etiqueta → pulsa "Exportar" → elige "CSV de Google" (se puede abrir en Excel para completar o limpiar filas antes de subirlo).',
+        tip: 'El archivo .vcf o .csv te lo puedes enviar por WhatsApp Web o correo a la computadora de inscripciones.',
+      },
+    ],
+    warning: 'No borres los contactos originales del celular; exportar solo crea una copia segura.',
+  },
+  {
+    id: 'general',
+    code: '9',
+    title: 'Ruta completa: subir contactos, completar registros y enviar mensajes',
+    subtitle: 'Proceso de principio a fin dentro de "Campaña General WhatsApp": desde la descarga de números hasta el registro de respuestas.',
     whereToClick: 'Pestaña superior "Campaña General WhatsApp"',
     steps: [
       {
-        title: 'Cambia a "Campaña General WhatsApp"',
-        detail: 'Haz clic en el segundo botón de la barra blanca superior (junto a "Secundarias · Egreso Julio 2027").',
+        title: 'Paso 1 · Abre "Campaña General WhatsApp" y elige o crea la campaña',
+        detail: 'Haz clic en la pestaña "Campaña General WhatsApp". En "Campaña activa" selecciona la lista del mes o pulsa "Nueva campaña" (ejemplo: Inscripciones Enero Saltillo).',
       },
       {
-        title: 'Carga tu lista de contactos',
-        detail: 'Puedes subir un archivo de Excel/CSV o directamente un archivo .vcf exportado desde los Contactos de tu celular (Contactos → Ajustes → Exportar).',
+        title: 'Paso 2 · Sube tu lista de teléfonos (.vcf, Excel/CSV o pegada)',
+        detail: 'En el panel derecho "Importar Prospectos del Teléfono o Excel", elige "Celular (.vcf)" para el archivo del teléfono, "Excel / CSV" para hojas de cálculo o Google Contacts, "Pegar lista" para renglones copiados, o "Manual" para un solo número.',
+        tip: 'El sistema limpia automáticamente prefijos (+52, guiones, espacios), valida que sean 10 dígitos y omite duplicados.',
       },
       {
-        title: 'Configura la pausa y envía por lotes',
-        detail: 'Ajusta los segundos de "Pausa:" entre mensajes, redacta tu aviso y envía lote por lote respetando la cuenta regresiva sugerida.',
+        title: 'Paso 3 · Completa y revisa todos los registros',
+        detail: 'En la tabla inferior revisa que cada fila tenga nombre, teléfono a 10 dígitos, plantel y modalidad/interés. Si faltó algún dato o número, corrígelo o agrégalo con la pestaña "Manual" antes de iniciar el envío.',
       },
       {
-        title: 'Exporta si necesitas respaldo',
-        detail: 'Al finalizar, usa "Exportar Excel (CSV)" para guardar una copia del listado y del avance.',
+        title: 'Paso 4 · Redacta el mensaje personalizado',
+        detail: 'Escoge una plantilla o escribe tu invitación usando las etiquetas {nombre}, {plantel} y {modalidad}. El sistema las reemplaza automáticamente por los datos de cada prospecto.',
+      },
+      {
+        title: 'Paso 5 · Envía en tandas seguras de 20 en 20',
+        detail: 'Ajusta "Lote: 20" y "Pausa:" (12 segundos o más). En la "Cola de Envío Controlado" pulsa enviar para abrir WhatsApp con el mensaje listo, confirma el envío en WhatsApp y continúa con el siguiente respetando el descanso entre tandas.',
+      },
+      {
+        title: 'Paso 6 · Actualiza respuestas y guarda respaldo en Excel',
+        detail: 'Conforme contesten, cambia el estado de cada prospecto a "Respondió", "Inscrito" o "Baja (No enviar)". Al finalizar el día pulsa "Exportar Excel (CSV)" para conservar copia del avance.',
       },
     ],
+    warning: 'Respeta siempre el horario recomendado (9:00 a 19:00) y las pausas entre tandas de 20 mensajes para cuidar el número del plantel.',
   },
 ];
 

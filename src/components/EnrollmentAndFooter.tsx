@@ -326,16 +326,16 @@ export const EnrollmentAndFooter: React.FC<EnrollmentAndFooterProps> = ({
           </div>
 
           {/* Bottom Copyright & Visitor Strip */}
-          <div className="mt-10 pt-6 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-            <p>
+          <div className="mt-10 pt-6 border-t border-white/10 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-400 text-center md:text-left">
+            <p className="max-w-full">
               © 2026 {campus.name} ({campus.shortName}). Todos los derechos reservados.
             </p>
-            <p>Incorporado a la Secretaría de Educación Pública de Coahuila</p>
-            <div className="inline-flex items-center gap-2 font-mono tabular-nums">
-              <span className="text-[11px] uppercase tracking-wider text-slate-400">
+            <p className="max-w-full">Incorporado a la Secretaría de Educación Pública de Coahuila</p>
+            <div className="inline-flex items-center gap-2 font-mono tabular-nums shrink-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-200">
                 VISITAS:
               </span>
-              <span className={`px-2 py-0.5 rounded border ${theme.footerBadgeBg} font-bold tracking-widest`}>
+              <span className={`px-2.5 py-1 rounded border ${theme.footerBadgeBg} text-sm font-bold tracking-widest`}>
                 {visitorCount}
               </span>
             </div>

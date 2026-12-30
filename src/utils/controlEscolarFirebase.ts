@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   orderBy,
@@ -872,11 +873,25 @@ export async function recordAndFetchCampusVisits(campusId: CampusId): Promise<st
   }
 
   const statRef = doc(db, 'siteStats', statId);
+  const readFreshCount = async (): Promise<number> => {
+    try {
+      const snap = await getDocFromServer(statRef);
+      const count = snap.exists() ? Number(snap.data()?.count) : cached;
+      return Number.isFinite(count) && count >= DEFAULT_VISIT_BASE ? Math.floor(count) : cached;
+    } catch {
+      try {
+        const snap = await getDoc(statRef);
+        const count = snap.exists() ? Number(snap.data()?.count) : cached;
+        return Number.isFinite(count) && count >= DEFAULT_VISIT_BASE ? Math.floor(count) : cached;
+      } catch {
+        return cached;
+      }
+    }
+  };
+
   try {
     if (alreadyCounted) {
-      const snap = await getDoc(statRef);
-      const count = snap.exists() ? Number(snap.data()?.count) : cached;
-      const finalCount = Number.isFinite(count) && count >= DEFAULT_VISIT_BASE ? Math.floor(count) : cached;
+      const finalCount = await readFreshCount();
       try {
         window.localStorage.setItem(cacheKey, String(finalCount));
       } catch {
@@ -896,7 +911,10 @@ export async function recordAndFetchCampusVisits(campusId: CampusId): Promise<st
         return initial;
       }
       const current = Number(snap.data()?.count);
-      const base = Number.isFinite(current) && current >= DEFAULT_VISIT_BASE ? Math.floor(current) : DEFAULT_VISIT_BASE;
+      const base =
+        Number.isFinite(current) && current >= DEFAULT_VISIT_BASE
+          ? Math.floor(current)
+          : DEFAULT_VISIT_BASE;
       const updated = base + 1;
       tx.update(statRef, {
         count: updated,
@@ -912,8 +930,10 @@ export async function recordAndFetchCampusVisits(campusId: CampusId): Promise<st
       // ignore
     }
     return formatVisitCount(nextCount);
-  } catch {
-    return formatVisitCount(cached);
+  } catch (err) {
+    console.warn(`No se pudo actualizar contador ${statId}:`, err);
+    const fallbackCount = await readFreshCount();
+    return formatVisitCount(fallbackCount);
   }
 }
 

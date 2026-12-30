@@ -219,7 +219,7 @@ export default function App() {
   }
 
   return (
-    <div className={`min-h-screen flex flex-col ${campus.theme.pageBg} text-slate-900`}>
+    <div className={`min-h-screen max-w-full overflow-x-clip flex flex-col ${campus.theme.pageBg} text-slate-900`}>
       <div className="print:hidden">
         <Navbar
           campus={campus}
@@ -230,6 +230,7 @@ export default function App() {
           isAdminLoggedIn={isAdminLoggedIn}
           onAdminLogout={handleAdminLogout}
           advisors={advisors}
+          visitorCount={activeVisitorCount}
         />
       </div>
 

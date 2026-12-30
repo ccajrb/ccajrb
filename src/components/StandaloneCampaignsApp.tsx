@@ -297,7 +297,7 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex flex-col">
+    <div className="min-h-screen max-w-full overflow-x-clip bg-slate-100 text-slate-900 flex flex-col">
       {/* Independent App Top Header */}
       <header className="bg-[#0B243E] text-white border-b border-white/10 shadow-sm">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -316,9 +316,9 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-            <div className="inline-flex items-center gap-1.5 rounded-xl bg-[#07192C] border border-white/15 p-1">
-              <Building2 className="w-3.5 h-3.5 text-amber-300 ml-2 shrink-0" />
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto max-w-full">
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[#07192C] border border-white/15 p-1 max-w-full">
+              <Building2 className="w-3.5 h-3.5 text-amber-300 ml-1.5 shrink-0" />
               {availableCampuses.map((cid) => {
                 const active = activeCampusId === cid;
                 const count = cid === 'saltillo' ? saltilloSecCount : ramosSecCount;
@@ -327,7 +327,7 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
                     key={cid}
                     type="button"
                     onClick={() => setCampusId(cid)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                       active
                         ? 'bg-amber-400 text-[#0B243E]'
                         : 'text-slate-200 hover:bg-white/10'
@@ -345,7 +345,7 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
               onClick={() => setUsersModalOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-800 hover:bg-sky-700 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
             >
-              <Users className="w-3.5 h-3.5" />
+              <Users className="w-3.5 h-3.5 shrink-0" />
               <span>{isAdmin ? 'Usuarios y Recuperación' : 'Mi Cuenta'}</span>
             </button>
 
@@ -355,7 +355,7 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
               title="Cerrar sesión"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
               <span>Salir</span>
             </button>
 
@@ -363,7 +363,7 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
               href="../"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white text-[#0B243E] hover:bg-slate-100 text-xs font-bold transition-colors whitespace-nowrap"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
               <span>Sitio</span>
             </a>
           </div>
@@ -373,41 +373,41 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
       {/* Workspace Mode Switcher */}
       <div className="bg-white border-b border-slate-200">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="flex flex-wrap sm:inline-flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-full sm:w-auto max-w-full">
             <button
               type="button"
               onClick={() => setActiveTab('secundarias')}
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-left ${
                 activeTab === 'secundarias'
                   ? 'bg-[#0B243E] text-white shadow-sm'
                   : 'text-slate-700 hover:text-slate-950'
               }`}
             >
-              <School className="w-3.5 h-3.5" />
+              <School className="w-3.5 h-3.5 shrink-0" />
               <span>Secundarias · Egreso Julio 2027</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('general')}
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-left ${
                 activeTab === 'general'
                   ? 'bg-[#0B243E] text-white shadow-sm'
                   : 'text-slate-700 hover:text-slate-950'
               }`}
             >
-              <MessageCircle className="w-3.5 h-3.5" />
+              <MessageCircle className="w-3.5 h-3.5 shrink-0" />
               <span>Campaña General WhatsApp</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('guia')}
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-left ${
                 activeTab === 'guia'
                   ? 'bg-[#0B243E] text-white shadow-sm'
                   : 'text-slate-700 hover:text-slate-950'
               }`}
             >
-              <BookOpen className="w-3.5 h-3.5" />
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
               <span>Guía paso a paso</span>
             </button>
           </div>

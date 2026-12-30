@@ -33,6 +33,7 @@ import {
   normalizeMxPhone,
   normalizeSearchText,
 } from '../utils/campaignContacts';
+import { PhoneContactsExportGuide } from './PhoneContactsExportGuide';
 import {
   buildSlipQrUrl,
   CAMPUS_PRINT_HEADERS,
@@ -733,6 +734,8 @@ export const SecundariasCampaignModule: React.FC<SecundariasCampaignModuleProps>
           </div>
         </div>
       </section>
+
+      <PhoneContactsExportGuide defaultExpanded={false} />
 
       {/* Alerts */}
       {feedback && (
