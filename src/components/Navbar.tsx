@@ -139,7 +139,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       <header
         className={`sticky top-0 z-40 w-full max-w-full overflow-x-clip ${theme.stickyHeaderBg} backdrop-blur-md border-b ${theme.stickyHeaderBorder} shadow-xs`}
       >
-        <div className="max-w-[1400px] mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2 sm:gap-3 xl:gap-4 min-w-0">
+        <div className="max-w-[1440px] mx-auto px-3 sm:px-4 xl:px-5 h-16 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
           {/* Zone 1: Brand Wordmark */}
           <a
             href="#inicio"
@@ -149,11 +149,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             }}
             className="flex items-center gap-2 min-w-0 shrink focus-visible:outline-2 focus-visible:outline-offset-4 rounded-md"
           >
-            <SchoolCrest className="w-8 h-9 sm:w-9 sm:h-10 shrink-0" logoSrc={campus.logo} alt={campus.logoAlt} />
-            <span className={`font-bold text-sm sm:text-[15px] tracking-tight ${theme.primaryText} truncate sm:hidden`}>
+            <SchoolCrest className="w-8 h-9 shrink-0" logoSrc={campus.logo} alt={campus.logoAlt} />
+            <span className={`font-bold text-sm tracking-tight ${theme.primaryText} truncate sm:hidden xl:inline 2xl:hidden`}>
               {campus.shortName}
             </span>
-            <span className={`hidden sm:inline font-bold text-sm xl:text-[15px] tracking-tight ${theme.primaryText} truncate`}>
+            <span className={`hidden sm:inline xl:hidden 2xl:inline font-bold text-sm 2xl:text-[15px] tracking-tight ${theme.primaryText} truncate`}>
               {campus.name}
             </span>
           </a>
@@ -161,7 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Zone 2: Concise Single-Line Navigation Links */}
           <nav
             aria-label="Navegación principal"
-            className="hidden xl:flex items-center gap-2 2xl:gap-3.5 text-xs 2xl:text-[13px] font-medium text-slate-600 shrink-0"
+            className="hidden xl:flex items-center gap-2.5 2xl:gap-4 text-xs font-medium text-slate-600 shrink-0"
           >
             <a
               href="#modalidades"
@@ -198,7 +198,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={onOpenPayment}
               className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-amber-500 cursor-pointer"
             >
-              Pago en línea
+              <span className="2xl:hidden">Pagos</span>
+              <span className="hidden 2xl:inline">Pago en línea</span>
             </button>
             <a
               href="#contacto"
@@ -212,24 +213,26 @@ export const Navbar: React.FC<NavbarProps> = ({
             </a>
             <a
               href="/catalogo/"
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap shrink-0"
             >
               <BookOpen className="w-3.5 h-3.5 shrink-0 text-amber-300" />
-              <span>Área Docente</span>
+              <span className="2xl:hidden">Docente</span>
+              <span className="hidden 2xl:inline">Área Docente</span>
             </a>
             <button
               type="button"
               onClick={onOpenAdmin}
               className={`hover:opacity-80 transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-amber-500 cursor-pointer font-semibold ${theme.secondaryText}`}
             >
-              Administrador
+              <span className="2xl:hidden">Admin</span>
+              <span className="hidden 2xl:inline">Administrador</span>
             </button>
             {isAdminLoggedIn && (
               <a
                 href="/admin/?modulo=academico"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-bold text-[#0B243E] transition-colors whitespace-nowrap shrink-0"
               >
-                <GraduationCap className="w-3.5 h-3.5" />
+                <GraduationCap className="w-3.5 h-3.5 shrink-0" />
                 <span>Académico</span>
               </a>
             )}
@@ -239,7 +242,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={onAdminLogout}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-xs font-semibold text-red-700 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <LogOut className="w-3.5 h-3.5 shrink-0" />
                 <span>Salir</span>
               </button>
             )}
@@ -264,7 +267,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={onOpenInquiry}
               className={`hidden md:inline-flex items-center justify-center px-3 py-2 text-xs font-semibold ${theme.primaryText} bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs`}
             >
-              Solicitar info
+              <span className="2xl:hidden">Informes</span>
+              <span className="hidden 2xl:inline">Solicitar información</span>
             </button>
 
             <button

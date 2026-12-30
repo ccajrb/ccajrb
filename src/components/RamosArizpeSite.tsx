@@ -254,7 +254,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
 
         {/* Sticky 3-Zone Dark Forest Header (Matches Reference Top Nav + Guinda Accent) */}
         <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-[#13322B] backdrop-blur-md border-b-4 border-[#611232] shadow-md">
-          <div className="max-w-[1400px] mx-auto px-3 sm:px-6 xl:px-8 h-16 flex items-center justify-between gap-2 sm:gap-3 xl:gap-4 min-w-0">
+          <div className="max-w-[1440px] mx-auto px-3 sm:px-5 xl:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3 min-w-0">
             {/* Zone 1: Brand Mark */}
             <a
               href="#inicio"
@@ -269,10 +269,10 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 logoSrc={campus.logo}
                 alt={campus.logoAlt}
               />
-              <span className="ramos-display font-bold text-sm tracking-tight text-white truncate sm:hidden">
+              <span className="ramos-display font-bold text-sm tracking-tight text-white truncate sm:hidden xl:inline 2xl:hidden">
                 COBARA
               </span>
-              <span className="hidden sm:inline 2xl:hidden ramos-display font-bold text-sm xl:text-[15px] tracking-tight text-white truncate">
+              <span className="hidden sm:inline xl:hidden ramos-display font-bold text-sm tracking-tight text-white truncate">
                 COBARA · Ramos Arizpe
               </span>
               <span className="hidden 2xl:inline ramos-display font-bold text-base tracking-tight text-white whitespace-nowrap shrink-0">
@@ -283,7 +283,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
             {/* Zone 2: Concise Single-Line White Nav Links */}
             <nav
               aria-label="Navegación principal"
-              className="hidden xl:flex items-center gap-2.5 2xl:gap-5 text-xs 2xl:text-[13px] font-medium text-white/90 shrink-0"
+              className="hidden xl:flex items-center gap-2.5 2xl:gap-4 text-xs font-medium text-white/90 shrink-0"
             >
               <a
                 href="#modalidades"
@@ -320,28 +320,31 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 onClick={onOpenPayment}
                 className="hover:text-[#DDC9A3] transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-[#BC955C] cursor-pointer"
               >
-                Pago en línea
+                <span className="2xl:hidden">Pagos</span>
+                <span className="hidden 2xl:inline">Pago en línea</span>
               </button>
               <a
                 href="/catalogo/"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/60 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/60 text-xs font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0"
               >
                 <BookOpen className="w-3.5 h-3.5 text-[#DDC9A3] shrink-0" />
-                <span>Área Docente</span>
+                <span className="2xl:hidden">Docente</span>
+                <span className="hidden 2xl:inline">Área Docente</span>
               </a>
               <button
                 type="button"
                 onClick={onOpenAdmin}
                 className="text-[#DDC9A3] hover:text-white font-semibold transition-colors whitespace-nowrap shrink-0 py-1 border-b-2 border-transparent hover:border-[#DDC9A3] cursor-pointer"
               >
-                Administrador
+                <span className="2xl:hidden">Admin</span>
+                <span className="hidden 2xl:inline">Administrador</span>
               </button>
               {isAdminLoggedIn && (
                 <a
                   href="/admin/?modulo=academico"
                   className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#DDC9A3] hover:bg-white text-xs font-bold text-[#611232] whitespace-nowrap shrink-0 transition-colors"
                 >
-                  <GraduationCap className="w-3.5 h-3.5" />
+                  <GraduationCap className="w-3.5 h-3.5 shrink-0" />
                   <span>Académico</span>
                 </a>
               )}
@@ -351,7 +354,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   onClick={onAdminLogout}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#611232] hover:bg-[#821843] text-xs font-bold text-white whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  <LogOut className="w-3.5 h-3.5 shrink-0" />
                   <span>Salir</span>
                 </button>
               )}
@@ -364,7 +367,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 title={`Portal de clases para alumnos activos (${classesHref})`}
-                className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-bold text-white bg-[#00897B] hover:bg-[#00695C] rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold text-white bg-[#00897B] hover:bg-[#00695C] rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0"
               >
                 <GraduationCap className="w-3.5 h-3.5 text-white shrink-0" />
                 <span>Entrar a clases</span>
@@ -374,9 +377,10 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
               <button
                 type="button"
                 onClick={() => onOpenInquiry()}
-                className="hidden md:inline-flex items-center justify-center px-3 sm:px-3.5 py-2 text-xs font-bold text-[#0C231E] bg-[#DDC9A3] hover:bg-[#CBB386] rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="hidden md:inline-flex items-center justify-center px-3 py-2 text-xs font-bold text-[#0C231E] bg-[#DDC9A3] hover:bg-[#CBB386] rounded-lg shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                Solicitar informes
+                <span className="2xl:hidden">Informes</span>
+                <span className="hidden 2xl:inline">Solicitar informes</span>
               </button>
 
               <button
