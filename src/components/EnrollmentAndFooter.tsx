@@ -312,13 +312,23 @@ export const EnrollmentAndFooter: React.FC<EnrollmentAndFooterProps> = ({
                 </li>
                 {onSelectCampus && (
                   <li className="pt-1 border-t border-white/10">
-                    <button
-                      type="button"
-                      onClick={() => onSelectCampus(otherCampusId)}
-                      className="text-left text-amber-300 hover:text-amber-200 font-semibold transition-colors cursor-pointer"
+                    <a
+                      href={otherCampusId === 'ramos-arizpe' ? 'https://prepaenlinea.live' : 'https://prepaenlinea.com.mx'}
+                      onClick={(e) => {
+                        const host = window.location.hostname.toLowerCase();
+                        if (!host.includes('prepaenlinea.com.mx') && !host.includes('prepaenlinea.live')) {
+                          e.preventDefault();
+                          onSelectCampus(otherCampusId);
+                        }
+                      }}
+                      className="text-left text-amber-300 hover:text-amber-200 font-semibold transition-colors inline-flex items-center gap-1"
                     >
-                      {otherCampusLabel}
-                    </button>
+                      <span>
+                        {otherCampusId === 'ramos-arizpe'
+                          ? '¿Buscas Ramos Arizpe? Ir a prepaenlinea.live ↗'
+                          : otherCampusLabel}
+                      </span>
+                    </a>
                   </li>
                 )}
               </ul>

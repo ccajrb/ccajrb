@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { BookOpen, ExternalLink, GraduationCap, LogOut, MapPin, Menu, X } from 'lucide-react';
 import {
+  CAMPUS_PUBLIC_URLS,
   DEFAULT_ADVISOR_CONTACTS,
   normalizeWebUrl,
   type AdvisorContact,
@@ -52,36 +53,26 @@ export const Navbar: React.FC<NavbarProps> = ({
           <div className="flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4">
             <p className="font-medium text-white/95">{campus.topNotice}</p>
 
-            {/* Campus Selector (Saltillo Blue / Ramos Arizpe Green) */}
-            <div
-              role="group"
-              aria-label="Seleccionar plantel"
-              className="inline-flex items-center gap-1 rounded-lg bg-white/10 p-0.5 border border-white/15"
-            >
-              <button
-                type="button"
-                onClick={() => onSelectCampus('saltillo')}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  campus.id === 'saltillo'
-                    ? 'bg-amber-400 text-[#0B243E] shadow-2xs'
-                    : 'text-white/85 hover:text-white hover:bg-white/10'
-                }`}
+            {/* Dedicated Campus Indicator + External Link to Ramos Arizpe */}
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-400 text-[#0B243E] text-[11px] font-bold shadow-2xs whitespace-nowrap">
+                <MapPin className="w-3 h-3 shrink-0" />
+                <span>Plantel Saltillo</span>
+              </span>
+              <a
+                href={CAMPUS_PUBLIC_URLS['ramos-arizpe']}
+                onClick={(e) => {
+                  const host = window.location.hostname.toLowerCase();
+                  if (!host.includes('prepaenlinea.com.mx') && !host.includes('prepaenlinea.live')) {
+                    e.preventDefault();
+                    onSelectCampus('ramos-arizpe');
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-white/90 hover:text-white transition-colors whitespace-nowrap"
               >
-                <MapPin className="w-3 h-3" />
-                <span>Saltillo</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectCampus('ramos-arizpe')}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  campus.id === 'ramos-arizpe'
-                    ? 'bg-amber-400 text-[#0B2E26] shadow-2xs'
-                    : 'text-white/85 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <MapPin className="w-3 h-3" />
-                <span>Ramos Arizpe</span>
-              </button>
+                <span>¿Buscas Ramos Arizpe?</span>
+                <ExternalLink className="w-3 h-3 shrink-0 opacity-80" />
+              </a>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-2">

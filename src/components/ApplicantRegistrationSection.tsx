@@ -41,6 +41,7 @@ import {
   CAMPUSES,
   DEFAULT_ADVISOR_CONTACTS,
   DEFAULT_PAYMENT_CONCEPTS,
+  getSharedAppUrl,
   normalizeWebUrl,
   type AdvisorContact,
   type CampusConfig,
@@ -1981,7 +1982,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                 <p className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 text-center">
                   ¿Necesitas dar de alta asesores o recuperar acceso por WhatsApp/SMS? Usa{' '}
                   <a
-                    href="/campanas/"
+                    href={getSharedAppUrl('/campanas/')}
                     className="font-semibold text-sky-800 hover:underline"
                   >
                     Gestión de Usuarios en /campanas/
@@ -2067,14 +2068,14 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                   })}
                   <div className="flex flex-wrap items-center gap-2 sm:ml-auto max-w-full">
                     <a
-                      href="/admin/?modulo=academico"
+                      href={getSharedAppUrl('/admin/?modulo=academico')}
                       className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-amber-400 hover:bg-amber-300 text-[#0B243E] transition-colors whitespace-normal sm:whitespace-nowrap text-left shadow-xs"
                     >
                       <GraduationCap className="w-3.5 h-3.5 shrink-0" />
                       <span>Control Académico (Planeación)</span>
                     </a>
                     <a
-                      href="/admin/?modulo=contratos_rh"
+                      href={getSharedAppUrl('/admin/?modulo=contratos_rh')}
                       className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-bold bg-[#0B243E] hover:bg-[#13365a] text-white transition-colors whitespace-normal sm:whitespace-nowrap text-left shadow-xs"
                     >
                       <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -3083,7 +3084,7 @@ export const ApplicantRegistrationSection: React.FC<ApplicantRegistrationSection
                         Tu cuenta está unificada con <strong>Campañas</strong> ({staffEmail || staffUsername}).
                       </span>
                       <a
-                        href="/campanas/"
+                        href={getSharedAppUrl('/campanas/')}
                         className="font-semibold text-sky-800 hover:underline whitespace-nowrap"
                       >
                         Alta / recuperación de usuarios →

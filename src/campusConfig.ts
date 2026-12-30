@@ -892,8 +892,38 @@ export function applyCampusOverride(
   };
 }
 
-export function resolveInitialCampus(): CampusId {
+export const CAMPUS_PUBLIC_URLS: Record<CampusId, string> = {
+  saltillo: 'https://prepaenlinea.com.mx',
+  'ramos-arizpe': 'https://prepaenlinea.live',
+};
+
+export function isProductionCampusDomain(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host.includes('prepaenlinea.com.mx') || host.includes('prepaenlinea.live');
+}
+
+export function getSharedAppUrl(subPath: string): string {
+  const normalized = subPath.startsWith('/') ? subPath : `/${subPath}`;
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname.toLowerCase();
+    if (host.includes('prepaenlinea.live')) {
+      return `${CAMPUS_PUBLIC_URLS.saltillo}${normalized}`;
+    }
+  }
+  return normalized;
+}
+
+export function resolveInitialCampus(forcedCampusId?: CampusId): CampusId {
+  if (forcedCampusId) return forcedCampusId;
   if (typeof window === 'undefined') return 'saltillo';
+  const host = window.location.hostname.toLowerCase();
+  if (host.includes('prepaenlinea.live')) {
+    return 'ramos-arizpe';
+  }
+  if (host.includes('prepaenlinea.com.mx')) {
+    return 'saltillo';
+  }
   const path = window.location.pathname.toLowerCase();
   const params = new URLSearchParams(window.location.search);
   const q = (params.get('plantel') || '').toLowerCase();

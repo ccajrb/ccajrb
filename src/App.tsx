@@ -11,9 +11,11 @@ import { InteractiveModals, type ActiveModalState } from './components/Interacti
 import { RamosArizpeSite } from './components/RamosArizpeSite';
 import {
   applyCampusOverride,
+  CAMPUS_PUBLIC_URLS,
   CAMPUSES,
   DEFAULT_ADVISOR_CONTACTS,
   DEFAULT_PAYMENT_CONCEPTS,
+  isProductionCampusDomain,
   resolveInitialCampus,
   type AdvisorContact,
   type CampusId,
@@ -27,8 +29,14 @@ import {
   recordAndFetchCampusVisits,
 } from './utils/controlEscolarFirebase';
 
-export default function App() {
-  const [campusId, setCampusId] = useState<CampusId>(() => resolveInitialCampus());
+interface AppProps {
+  forcedCampusId?: CampusId;
+}
+
+export default function App({ forcedCampusId }: AppProps = {}) {
+  const [campusId, setCampusId] = useState<CampusId>(() =>
+    resolveInitialCampus(forcedCampusId)
+  );
   const [activeModal, setActiveModal] = useState<ActiveModalState>({ type: 'none' });
   const [selectedSpecialtyIds, setSelectedSpecialtyIds] = useState<string[]>([]);
   const [openAdminSignal, setOpenAdminSignal] = useState(0);
@@ -48,13 +56,14 @@ export default function App() {
   const activeVisitorCount = liveVisitors[campusId] || campus.visitorsCount;
 
   useEffect(() => {
+    if (forcedCampusId) return;
     const onPopState = () => {
       setCampusId(resolveInitialCampus());
       setSelectedSpecialtyIds([]);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, []);
+  }, [forcedCampusId]);
 
   useEffect(() => {
     document.title = campus.institute
@@ -68,6 +77,10 @@ export default function App() {
 
   const handleSelectCampus = (nextCampus: CampusId) => {
     if (nextCampus === campusId) return;
+    if (forcedCampusId || isProductionCampusDomain()) {
+      window.location.assign(CAMPUS_PUBLIC_URLS[nextCampus]);
+      return;
+    }
     setCampusId(nextCampus);
     setSelectedSpecialtyIds([]);
     setActiveModal({ type: 'none' });
