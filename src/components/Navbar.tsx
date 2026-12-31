@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { BookOpen, ExternalLink, GraduationCap, LogOut, MapPin, Menu, X } from 'lucide-react';
 import {
-  CAMPUS_PUBLIC_URLS,
   DEFAULT_ADVISOR_CONTACTS,
   normalizeWebUrl,
   type AdvisorContact,
@@ -24,7 +23,6 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({
   campus,
-  onSelectCampus,
   onOpenPayment,
   onOpenInquiry,
   onOpenAdmin,
@@ -59,20 +57,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <MapPin className="w-3 h-3 shrink-0" />
                 <span>Plantel Saltillo</span>
               </span>
-              <a
-                href={CAMPUS_PUBLIC_URLS['ramos-arizpe']}
-                onClick={(e) => {
-                  const host = window.location.hostname.toLowerCase();
-                  if (!host.includes('prepaenlinea.com.mx') && !host.includes('prepaenlinea.live')) {
-                    e.preventDefault();
-                    onSelectCampus('ramos-arizpe');
-                  }
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 border border-white/20 text-[11px] font-semibold text-white/90 hover:text-white transition-colors whitespace-nowrap"
-              >
-                <span>¿Buscas Ramos Arizpe?</span>
-                <ExternalLink className="w-3 h-3 shrink-0 opacity-80" />
-              </a>
             </div>
 
             <div className="flex flex-wrap items-center justify-center gap-2">

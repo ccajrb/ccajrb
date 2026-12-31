@@ -21,7 +21,6 @@ interface EnrollmentAndFooterProps {
 
 export const EnrollmentAndFooter: React.FC<EnrollmentAndFooterProps> = ({
   campus,
-  onSelectCampus,
   onOpenPayment,
   onOpenRegister,
   onOpenInfoModal,
@@ -37,12 +36,6 @@ export const EnrollmentAndFooter: React.FC<EnrollmentAndFooterProps> = ({
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
-
-  const otherCampusId: CampusId = campus.id === 'saltillo' ? 'ramos-arizpe' : 'saltillo';
-  const otherCampusLabel =
-    campus.id === 'saltillo'
-      ? 'Ir a Plantel Ramos Arizpe (COBARA)'
-      : 'Ir a Plantel Saltillo (CBDS · Eficiencia Comercial)';
 
   return (
     <>
@@ -310,27 +303,6 @@ export const EnrollmentAndFooter: React.FC<EnrollmentAndFooterProps> = ({
                     Área Docente (Catálogo de Programas)
                   </a>
                 </li>
-                {onSelectCampus && (
-                  <li className="pt-1 border-t border-white/10">
-                    <a
-                      href={otherCampusId === 'ramos-arizpe' ? 'https://prepaenlinea.live' : 'https://prepaenlinea.com.mx'}
-                      onClick={(e) => {
-                        const host = window.location.hostname.toLowerCase();
-                        if (!host.includes('prepaenlinea.com.mx') && !host.includes('prepaenlinea.live')) {
-                          e.preventDefault();
-                          onSelectCampus(otherCampusId);
-                        }
-                      }}
-                      className="text-left text-amber-300 hover:text-amber-200 font-semibold transition-colors inline-flex items-center gap-1"
-                    >
-                      <span>
-                        {otherCampusId === 'ramos-arizpe'
-                          ? '¿Buscas Ramos Arizpe? Ir a prepaenlinea.live ↗'
-                          : otherCampusLabel}
-                      </span>
-                    </a>
-                  </li>
-                )}
               </ul>
             </div>
           </div>

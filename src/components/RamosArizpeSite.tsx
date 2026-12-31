@@ -22,7 +22,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  CAMPUS_PUBLIC_URLS,
   COMPLAINTS_WHATSAPP_CONTACTS,
   DEFAULT_ADVISOR_CONTACTS,
   getSharedAppUrl,
@@ -58,7 +57,6 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
   campus,
   selectedSpecialtyIds,
   onToggleSpecialty,
-  onSelectCampus,
   onOpenPayment,
   onOpenInquiry,
   onOpenAdmin,
@@ -228,20 +226,14 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 </a>
               ))}
               <span aria-hidden="true" className="text-[#BC955C]">·</span>
-              <a
-                href={CAMPUS_PUBLIC_URLS.saltillo}
-                onClick={(e) => {
-                  const host = window.location.hostname.toLowerCase();
-                  if (!host.includes('prepaenlinea.com.mx') && !host.includes('prepaenlinea.live')) {
-                    e.preventDefault();
-                    onSelectCampus('saltillo');
-                  }
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/45 text-white font-semibold transition-colors whitespace-nowrap"
+              <button
+                type="button"
+                onClick={onOpenPayment}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/55 text-white font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
-                <span>¿Buscas Saltillo?</span>
-                <ExternalLink className="w-3 h-3 shrink-0 opacity-85" />
-              </a>
+                <CreditCard className="w-3 h-3 shrink-0 text-[#DDC9A3]" />
+                <span>¿Ya eres alumno? Pagos escolares</span>
+              </button>
               <a
                 href={getSharedAppUrl('/catalogo/')}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#00897B] hover:bg-[#00695C] border border-[#4FD1C5]/50 text-white font-bold transition-colors whitespace-nowrap"
@@ -597,10 +589,10 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                       <button
                         type="button"
                         onClick={onOpenPayment}
-                        className="max-w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-[#13322B] hover:bg-[#0C231E] text-white text-sm font-bold shadow-md transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-center"
+                        className="max-w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-[#13322B] hover:bg-[#0C231E] border border-[#BC955C]/65 text-white text-sm font-bold shadow-md transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-center"
                       >
                         <CreditCard className="w-4 h-4 text-[#DDC9A3] shrink-0" />
-                        <span>Consultar cuotas y pagos</span>
+                        <span>¿Ya eres alumno? Ir a pagos escolares</span>
                       </button>
 
                       <button
@@ -1418,20 +1410,14 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   <span>Área Docente</span>
                 </a>
 
-                <a
-                  href={CAMPUS_PUBLIC_URLS.saltillo}
-                  onClick={(e) => {
-                    const host = window.location.hostname.toLowerCase();
-                    if (!host.includes('prepaenlinea.com.mx') && !host.includes('prepaenlinea.live')) {
-                      e.preventDefault();
-                      onSelectCampus('saltillo');
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/40 text-xs font-bold text-white transition-colors whitespace-nowrap"
+                <button
+                  type="button"
+                  onClick={onOpenPayment}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/45 text-xs font-bold text-white transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  <span>Saltillo · prepaenlinea.com.mx</span>
-                  <ExternalLink className="w-3 h-3 shrink-0 opacity-85" />
-                </a>
+                  <CreditCard className="w-3.5 h-3.5 shrink-0 text-[#DDC9A3]" />
+                  <span>Pagos escolares</span>
+                </button>
               </div>
             </div>
           </div>
