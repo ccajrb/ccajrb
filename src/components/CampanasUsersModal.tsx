@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   EmailAuthProvider,
   reauthenticateWithCredential,
+  signOut,
   updatePassword,
   type User,
 } from 'firebase/auth';
@@ -9,6 +10,7 @@ import {
   AlertCircle,
   CheckCircle2,
   KeyRound,
+  LogOut,
   Mail,
   MessageCircle,
   Plus,
@@ -287,13 +289,27 @@ export const CampanasUsersModal: React.FC<CampanasUsersModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-white/10 text-white cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                void signOut(auth);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Cerrar sesión</span>
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Cerrar ventana"
+              className="p-1.5 rounded-lg hover:bg-white/10 text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Navigation Tabs */}

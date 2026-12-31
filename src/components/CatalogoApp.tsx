@@ -176,12 +176,12 @@ export const CatalogoApp: React.FC = () => {
     <div className="min-h-screen bg-[#F8F6F1] text-[#181E27] font-sans">
       {/* 3-zone top bar */}
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#DFD9CE]">
-        <div className="max-w-[1280px] mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-8 h-16 flex items-center justify-between gap-3 sm:gap-8">
           <a
             href="#inicio"
-            className="text-base sm:text-lg font-bold tracking-tight text-[#144536] whitespace-nowrap shrink-0"
+            className="text-sm sm:text-lg font-bold tracking-tight text-[#144536] whitespace-nowrap shrink-0"
           >
-            Área Docente · SEP Coahuila
+            Área Docente<span className="hidden sm:inline"> · SEP Coahuila</span>
           </a>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#525B68]">
@@ -196,14 +196,26 @@ export const CatalogoApp: React.FC = () => {
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setUsersModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#144536] hover:bg-[#0F362A] rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-semibold text-white bg-[#144536] hover:bg-[#0F362A] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <Users className="w-3.5 h-3.5" />
-              {isAdmin ? 'Gestionar cuentas' : 'Mi cuenta'}
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">{isAdmin ? 'Gestionar cuentas' : 'Mi cuenta'}</span>
+              <span className="sm:hidden">{isAdmin ? 'Cuentas' : 'Cuenta'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => signOut(auth)}
+              title="Cerrar sesión"
+              aria-label="Cerrar sesión"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-2 text-xs font-semibold text-[#991B1B] bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Cerrar sesión</span>
+              <span className="sm:hidden">Salir</span>
             </button>
           </div>
         </div>
@@ -241,18 +253,17 @@ export const CatalogoApp: React.FC = () => {
                 ? `Descargando ${batchProgress.current} de ${batchProgress.total}...`
                 : 'Descargar los 6 PDF'}
             </button>
-            <div className="flex items-center justify-between lg:justify-end gap-3 text-xs text-[#525B68]">
+            <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5 text-xs text-[#525B68]">
               <span>
                 Sesión: <strong className="text-[#181E27]">{profile?.fullName || firebaseUser.email}</strong>
               </span>
-              <span aria-hidden="true">·</span>
               <button
                 type="button"
                 onClick={() => signOut(auth)}
-                className="inline-flex items-center gap-1 text-[#144536] font-medium hover:underline whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#FEF2F2] hover:bg-[#FEE2E2] border border-[#FECACA] text-[#991B1B] font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                Salir
+                Cerrar sesión
               </button>
             </div>
           </div>
