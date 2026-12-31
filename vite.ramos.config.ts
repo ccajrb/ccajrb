@@ -168,7 +168,7 @@ export default defineConfig(() => {
         apply: 'build',
         closeBundle(error?: Error): void {
           if (error) return;
-          const outDir = path.resolve(__dirname, 'dist-ramos');
+          const outDir = path.resolve(import.meta.dirname, 'dist-ramos');
           const builtHtml = path.join(outDir, 'ramos.html');
           const targetHtml = path.join(outDir, 'index.html');
           if (fs.existsSync(builtHtml)) {
@@ -191,7 +191,7 @@ export default defineConfig(() => {
             'assets/images/esp_contabilidad.jpg',
           ];
           for (const rel of requiredFiles) {
-            const srcFile = path.resolve(__dirname, 'public', rel);
+            const srcFile = path.resolve(import.meta.dirname, 'public', rel);
             const dstFile = path.join(outDir, rel);
             if (fs.existsSync(srcFile)) {
               fs.mkdirSync(path.dirname(dstFile), {recursive: true});
@@ -219,17 +219,17 @@ export default defineConfig(() => {
       },
     ],
     build: {
-      outDir: path.resolve(__dirname, 'dist-ramos'),
+      outDir: path.resolve(import.meta.dirname, 'dist-ramos'),
       emptyOutDir: true,
       target: 'es2020',
       cssTarget: 'chrome80',
       rollupOptions: {
-        input: path.resolve(__dirname, 'ramos.html'),
+        input: path.resolve(import.meta.dirname, 'ramos.html'),
       },
     },
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
   };
