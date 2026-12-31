@@ -97,6 +97,7 @@ function unwrapCssLayers(input: string): string {
 
 export default defineConfig(() => {
   return {
+    publicDir: false,
     plugins: [
       react(),
       tailwindcss(),
@@ -173,11 +174,28 @@ export default defineConfig(() => {
           if (fs.existsSync(builtHtml)) {
             fs.renameSync(builtHtml, targetHtml);
           }
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.join(outDir, 'src/assets');
-          if (fs.existsSync(outDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+
+          // Copy only the assets required by Ramos Arizpe (keeps upload fast & clean)
+          const pubImages = path.resolve(__dirname, 'public/assets/images');
+          const outImages = path.join(outDir, 'assets/images');
+          if (fs.existsSync(pubImages)) {
+            fs.cpSync(pubImages, outImages, {recursive: true, force: true});
           }
+
+          const requiredFiles = [
+            'assets/aistudio/logo_cobara_9aa61355.jpeg',
+            'assets/videos/por_que_inscribirte.mp4',
+            'assets/videos/por_que_inscribirte_poster.jpg',
+          ];
+          for (const rel of requiredFiles) {
+            const srcFile = path.resolve(__dirname, 'public', rel);
+            const dstFile = path.join(outDir, rel);
+            if (fs.existsSync(srcFile)) {
+              fs.mkdirSync(path.dirname(dstFile), {recursive: true});
+              fs.copyFileSync(srcFile, dstFile);
+            }
+          }
+
           const htaccessPath = path.join(outDir, '.htaccess');
           fs.writeFileSync(
             htaccessPath,

@@ -183,7 +183,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
   };
 
   const primaryAdvisor = advisors[0] || DEFAULT_ADVISOR_CONTACTS[0];
-  const classesHref = normalizeWebUrl(campus.classesUrl, 'https://prepaenlinea.com.mx');
+  const classesHref = normalizeWebUrl(campus.classesUrl, 'https://cobaraenlinea.com');
 
   const displayVisits = visitorCount || campus.visitorsCount;
 

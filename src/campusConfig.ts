@@ -622,7 +622,7 @@ export const CAMPUSES: Record<CampusId, CampusConfig> = {
       { id: 'certificados', label: '6. Hasta 5 certificados', time: 66.57 },
       { id: 'inscribete', label: '7. Inscríbete hoy', time: 84.73 },
     ],
-    classesUrl: 'https://prepaenlinea.com.mx',
+    classesUrl: 'https://cobaraenlinea.com',
     prepaAbiertaPricing: {
       inscripcionPresencial: 1000,
       inscripcionEnLinea: 500,
