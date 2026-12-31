@@ -9,6 +9,25 @@ echo   COMPILADOR INDEPENDIENTE - RAMOS ARIZPE (COBARA)
 echo   Para subir a: public_html de prepaenlinea.live
 echo ========================================================
 echo.
+echo Carpeta actual: "%cd%"
+echo.
+
+REM Detectar si la ruta es demasiado larga para Windows/npm (evita spawnSync en node_modules)
+set "CUR_DIR=%cd%"
+if not "%CUR_DIR:~95,1%"=="" (
+  echo [AVISO] La ruta de esta carpeta es muy larga para Windows y npm.
+  echo         Para recompilar sin errores extrae el ZIP en una ruta corta,
+  echo         por ejemplo: E:\cbds  o  C:\cbds
+  echo.
+  if exist "dist-ramos\index.html" if exist "dist-ramos\assets\ramos-*.js" (
+    echo [OK] Sin embargo, dist-ramos YA VIENE COMPILADA y lista para subir.
+    echo      Abriendo carpeta dist-ramos...
+    echo.
+    explorer "%~dp0dist-ramos"
+    pause
+    exit /b 0
+  )
+)
 
 where npm >nul 2>&1
 if errorlevel 1 goto NO_NODE
@@ -97,8 +116,18 @@ exit /b 1
 
 :ERR_INSTALL
 echo.
-echo [ERROR] Fallo la instalacion de dependencias. Verifica tu conexion a internet.
+echo [ERROR] Fallo la instalacion de dependencias.
+echo CAUSA MAS COMUN: la ruta donde extrajiste el ZIP es demasiado larga
+echo (por ejemplo dentro de E:\arrendamientos\dist-admin\...).
+echo SOLUCION: extrae el ZIP directamente en una carpeta corta como E:\cbds
+echo y vuelve a ejecutar compilar_ramos_hostinger.bat.
 echo.
+if exist "dist-ramos\index.html" if exist "dist-ramos\assets\ramos-*.js" (
+  echo [OK] Mientras tanto, dist-ramos YA VIENE COMPILADA y lista para subir.
+  echo      Abriendo carpeta dist-ramos...
+  echo.
+  explorer "%~dp0dist-ramos"
+)
 pause
 exit /b 1
 
