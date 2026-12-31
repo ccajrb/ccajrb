@@ -182,6 +182,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
 
   const primaryAdvisor = advisors[0] || DEFAULT_ADVISOR_CONTACTS[0];
   const classesHref = normalizeWebUrl(campus.classesUrl, 'https://cobaraenlinea.com');
+  const studentPaymentsUrl = 'https://ccaramos.portalescolar.mx/';
 
   const displayVisits = visitorCount || campus.visitorsCount;
 
@@ -226,14 +227,21 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 </a>
               ))}
               <span aria-hidden="true" className="text-[#BC955C]">·</span>
-              <button
-                type="button"
-                onClick={onOpenPayment}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/55 text-white font-semibold transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <CreditCard className="w-3 h-3 shrink-0 text-[#DDC9A3]" />
-                <span>¿Ya eres alumno? Pagos escolares</span>
-              </button>
+              <span className="inline-flex items-center gap-1.5 flex-wrap justify-center">
+                <span className="text-[#E6DAC2] font-medium whitespace-nowrap">
+                  ¿Ya eres alumno?
+                </span>
+                <a
+                  href={studentPaymentsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/60 text-white font-bold transition-colors whitespace-nowrap"
+                >
+                  <CreditCard className="w-3 h-3 shrink-0 text-[#DDC9A3]" />
+                  <span>Pagos escolares</span>
+                  <ExternalLink className="w-3 h-3 shrink-0 opacity-85" />
+                </a>
+              </span>
               <a
                 href={getSharedAppUrl('/catalogo/')}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#00897B] hover:bg-[#00695C] border border-[#4FD1C5]/50 text-white font-bold transition-colors whitespace-nowrap"
@@ -413,9 +421,22 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                 <ExternalLink className="w-4 h-4 shrink-0" />
               </a>
               <a
+                href={studentPaymentsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-bold text-white bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/55 rounded-lg"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <CreditCard className="w-4 h-4 text-[#DDC9A3] shrink-0" />
+                  <span>¿Ya eres alumno? · Pagos escolares</span>
+                </span>
+                <ExternalLink className="w-4 h-4 shrink-0" />
+              </a>
+              <a
                 href={getSharedAppUrl('/catalogo/')}
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2 px-3.5 py-2.5 text-sm font-bold text-white bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/45 rounded-lg"
+                className="flex items-center gap-2 px-3.5 py-2.5 text-sm font-bold text-white bg-[#13322B] hover:bg-[#0C231E] border border-[#BC955C]/45 rounded-lg"
               >
                 <BookOpen className="w-4 h-4 text-[#DDC9A3] shrink-0" />
                 <span>Área Docente (Catálogo de Programas)</span>
@@ -586,14 +607,16 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                         <ArrowRight className="w-4 h-4 text-[#DDC9A3] shrink-0" />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={onOpenPayment}
-                        className="max-w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-[#13322B] hover:bg-[#0C231E] border border-[#BC955C]/65 text-white text-sm font-bold shadow-md transition-colors cursor-pointer whitespace-normal sm:whitespace-nowrap text-center"
+                      <a
+                        href={studentPaymentsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="max-w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-lg bg-[#13322B] hover:bg-[#0C231E] border border-[#BC955C]/65 text-white text-sm font-bold shadow-md transition-colors whitespace-normal sm:whitespace-nowrap text-center"
                       >
                         <CreditCard className="w-4 h-4 text-[#DDC9A3] shrink-0" />
-                        <span>¿Ya eres alumno? Ir a pagos escolares</span>
-                      </button>
+                        <span>¿Ya eres alumno? · Pagos escolares</span>
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0 opacity-90" />
+                      </a>
 
                       <button
                         type="button"
@@ -1410,14 +1433,16 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
                   <span>Área Docente</span>
                 </a>
 
-                <button
-                  type="button"
-                  onClick={onOpenPayment}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/45 text-xs font-bold text-white transition-colors whitespace-nowrap cursor-pointer"
+                <a
+                  href={studentPaymentsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#611232] hover:bg-[#821843] border border-[#BC955C]/45 text-xs font-bold text-white transition-colors whitespace-nowrap"
                 >
                   <CreditCard className="w-3.5 h-3.5 shrink-0 text-[#DDC9A3]" />
                   <span>Pagos escolares</span>
-                </button>
+                  <ExternalLink className="w-3 h-3 shrink-0 opacity-85" />
+                </a>
               </div>
             </div>
           </div>
