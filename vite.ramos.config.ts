@@ -175,17 +175,20 @@ export default defineConfig(() => {
             fs.renameSync(builtHtml, targetHtml);
           }
 
-          // Copy only the assets required by Ramos Arizpe (keeps upload fast & clean)
-          const pubImages = path.resolve(__dirname, 'public/assets/images');
-          const outImages = path.join(outDir, 'assets/images');
-          if (fs.existsSync(pubImages)) {
-            fs.cpSync(pubImages, outImages, {recursive: true, force: true});
-          }
-
+          // Copy only the assets required by Ramos Arizpe (zero Saltillo files, fast upload)
           const requiredFiles = [
             'assets/aistudio/logo_cobara_9aa61355.jpeg',
             'assets/videos/por_que_inscribirte.mp4',
             'assets/videos/por_que_inscribirte_poster.jpg',
+            'assets/images/comunidad_1.jpg',
+            'assets/images/mod_presencial.jpg',
+            'assets/images/mod_linea.jpg',
+            'assets/images/mod_dos_anos.jpg',
+            'assets/images/esp_capturista.jpg',
+            'assets/images/esp_ingles.jpg',
+            'assets/images/esp_computadoras.jpg',
+            'assets/images/esp_asistente_edu.jpg',
+            'assets/images/esp_contabilidad.jpg',
           ];
           for (const rel of requiredFiles) {
             const srcFile = path.resolve(__dirname, 'public', rel);
