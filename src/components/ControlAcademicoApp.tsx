@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
   Clock,
   Download,
   ExternalLink,
@@ -51,6 +52,7 @@ import {
   extractTextFromCameraImage,
 } from '../utils/academicDocExtractor';
 import { StaffBulkImportPanel } from './StaffBulkImportPanel';
+import { AcademicBitacorasSection } from './AcademicBitacorasSection';
 import {
   loadTeacherProfilesMap,
   normalizeSemesterNumber,
@@ -86,6 +88,7 @@ import {
   getVerdictMeta,
   isSafeHttpUrl,
   listAcademicAssignments,
+  listAcademicBitacoras,
   listAcademicClasses,
   listAcademicPlannings,
   listAcademicPrograms,
@@ -103,6 +106,7 @@ import {
   updateAcademicPlanningSubmission,
   type AcademicAssignment,
   type AcademicAuthContext,
+  type AcademicBitacora,
   type AcademicCampusScope,
   type AcademicClass,
   type AcademicClassSourceType,
@@ -119,8 +123,8 @@ interface ControlAcademicoAppProps {
   defaultCampusId: CampusId;
 }
 
-type AdminTabId = 'dashboard' | 'programs' | 'teachers' | 'upload_planning' | 'upload_class' | 'reviews' | 'student';
-type TeacherTabId = 'courses' | 'planning' | 'classes';
+type AdminTabId = 'dashboard' | 'programs' | 'teachers' | 'upload_planning' | 'upload_class' | 'bitacoras' | 'reviews' | 'student';
+type TeacherTabId = 'courses' | 'planning' | 'classes' | 'bitacoras';
 
 function campusName(campus: string): string {
   if (campus === 'ramos-arizpe') return 'Ramos Arizpe';
@@ -311,6 +315,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
   const [assignments, setAssignments] = useState<AcademicAssignment[]>([]);
   const [plannings, setPlannings] = useState<AcademicPlanning[]>([]);
   const [classes, setClasses] = useState<AcademicClass[]>([]);
+  const [bitacoras, setBitacoras] = useState<AcademicBitacora[]>([]);
   const [dataLoading, setDataLoading] = useState(false);
   const [feedbackBanner, setFeedbackBanner] = useState<{
     type: 'success' | 'error' | 'info';
@@ -611,17 +616,19 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
     if (!ctx.isAdmin && !ctx.isDocente) return;
     setDataLoading(true);
     try {
-      const [progs, asgs, plans, clss, tList] = await Promise.all([
+      const [progs, asgs, plans, clss, bits, tList] = await Promise.all([
         listAcademicPrograms(),
         listAcademicAssignments(ctx.isAdmin, ctx.uid),
         listAcademicPlannings(ctx.isAdmin, ctx.uid),
         listAcademicClasses(ctx.isAdmin, ctx.uid),
+        listAcademicBitacoras(ctx.isAdmin, ctx.uid),
         ctx.isAdmin ? listTeacherUsers() : Promise.resolve([]),
       ]);
       setPrograms(progs);
       setAssignments(asgs);
       setPlannings(plans);
       setClasses(clss);
+      setBitacoras(bits);
       setTeachers(tList);
       if (asgs.length > 0) {
         setPlAssignmentId((prev) => prev || asgs[0].id);
@@ -2051,6 +2058,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               { id: 'teachers', label: 'Maestros y Grupos', icon: Users, count: teachers.length },
               { id: 'upload_planning', label: 'Subir Planeación', icon: Calendar, count: plannings.length },
               { id: 'upload_class', label: 'Subir Clase Diaria', icon: FileText, count: classes.length },
+              { id: 'bitacoras', label: 'Bitácoras Diarias', icon: ClipboardList, count: bitacoras.length },
               { id: 'reviews', label: 'Revisiones', icon: Sparkles, count: plannings.length + classes.length },
               { id: 'student', label: 'Vista Alumno (Repaso)', icon: Eye, count: publishedClasses.length },
             ] as const
@@ -2088,6 +2096,7 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
               { id: 'courses', label: 'Mis Materias y Programas', icon: BookOpen, count: assignments.length },
               { id: 'planning', label: 'Subir Planeación', icon: Calendar, count: plannings.length },
               { id: 'classes', label: 'Subir Clase Diaria', icon: FileText, count: classes.length },
+              { id: 'bitacoras', label: 'Mi Bitácora Diaria', icon: ClipboardList, count: bitacoras.length },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -5114,6 +5123,27 @@ export const ControlAcademicoApp: React.FC<ControlAcademicoAppProps> = ({ defaul
             )}
           </div>
         </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* SHARED VIEW: BITÁCORAS DIARIAS (Admin & Docente)                  */}
+      {/* ================================================================= */}
+      {((isAdmin && adminViewMode === 'admin' && adminTab === 'bitacoras') ||
+        ((!isAdmin || adminViewMode === 'teacher') && teacherTab === 'bitacoras')) && (
+        <AcademicBitacorasSection
+          isAdmin={isAdmin && adminViewMode === 'admin'}
+          currentUid={authCtx?.uid || ''}
+          defaultCampusId={defaultCampusId}
+          assignments={assignments}
+          programs={programs}
+          classes={classes}
+          bitacoras={bitacoras}
+          onRefresh={async () => {
+            if (authCtx) await loadAllData(authCtx);
+          }}
+          showToast={showToast}
+          renderWaAlertTrigger={renderWaAlertTrigger}
+        />
       )}
 
       {/* ================================================================= */}

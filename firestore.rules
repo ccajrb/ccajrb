@@ -967,6 +967,71 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidAcademicBitacora(data, docId) {
+      return data.keys().hasAll([
+          'id', 'assignmentId', 'programId', 'classId', 'teacherUid',
+          'teacherName', 'subject', 'groupName', 'campus', 'entryDate',
+          'classTime', 'durationMinutes', 'topicsDeveloped', 'activitiesDone',
+          'observations', 'progressPct', 'evidenceNote', 'concordanceStatus',
+          'concordanceScore', 'concordanceSummary', 'matchedKeywords',
+          'missingKeywords', 'reviewStatus', 'adminComment', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'assignmentId', 'programId', 'classId', 'teacherUid',
+          'teacherName', 'subject', 'groupName', 'campus', 'entryDate',
+          'classTime', 'durationMinutes', 'topicsDeveloped', 'activitiesDone',
+          'observations', 'progressPct', 'evidenceNote', 'concordanceStatus',
+          'concordanceScore', 'concordanceSummary', 'matchedKeywords',
+          'missingKeywords', 'reviewStatus', 'adminComment', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == docId &&
+        isValidId(data.assignmentId) &&
+        isValidId(data.programId) &&
+        data.classId is string && data.classId.size() <= 128 &&
+        isValidId(data.teacherUid) &&
+        data.teacherName is string && data.teacherName.size() <= 120 &&
+        data.subject is string && data.subject.size() <= 120 &&
+        data.groupName is string && data.groupName.size() <= 80 &&
+        data.campus in ['saltillo', 'ramos-arizpe'] &&
+        data.entryDate is string && data.entryDate.size() == 10 && data.entryDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.classTime is string && data.classTime.size() <= 40 &&
+        data.durationMinutes is int && data.durationMinutes >= 0 && data.durationMinutes <= 600 &&
+        data.topicsDeveloped is string && data.topicsDeveloped.size() >= 3 && data.topicsDeveloped.size() <= 4000 &&
+        data.activitiesDone is string && data.activitiesDone.size() <= 2000 &&
+        data.observations is string && data.observations.size() <= 2000 &&
+        data.progressPct is int && data.progressPct >= 0 && data.progressPct <= 100 &&
+        data.evidenceNote is string && data.evidenceNote.size() <= 400 &&
+        data.concordanceStatus in ['concuerda', 'parcial', 'no_concuerda', 'sin_clase'] &&
+        data.concordanceScore is int && data.concordanceScore >= -1 && data.concordanceScore <= 100 &&
+        data.concordanceSummary is string && data.concordanceSummary.size() <= 1000 &&
+        data.matchedKeywords is list && data.matchedKeywords.size() <= 40 &&
+        (data.matchedKeywords.size() == 0 || data.matchedKeywords[0] is string) &&
+        data.missingKeywords is list && data.missingKeywords.size() <= 40 &&
+        (data.missingKeywords.size() == 0 || data.missingKeywords[0] is string) &&
+        data.reviewStatus in ['pendiente', 'aprobado', 'observaciones', 'no_cumple'] &&
+        data.adminComment is string && data.adminComment.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicBitacoraPhoto(data, photoId) {
+      return data.keys().hasAll([
+          'id', 'fileName', 'mimeType', 'dataUrl', 'teacherUid', 'campus', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'fileName', 'mimeType', 'dataUrl', 'teacherUid', 'campus', 'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == photoId &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 160 &&
+        data.mimeType in ['image/jpeg', 'image/png', 'image/webp'] &&
+        data.dataUrl is string && data.dataUrl.size() >= 20 && data.dataUrl.size() <= 700000 &&
+        isValidId(data.teacherUid) &&
+        data.campus in ['saltillo', 'ramos-arizpe'] &&
+        data.createdAt is timestamp;
+    }
+
     // 4. Collection Rules
 
     // Admin grants
@@ -1623,6 +1688,72 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(classId) && isAdmin();
+    }
+
+    // Control Académico: Daily teacher logs (bitácoras) with concordance check against daily classes
+    match /academicBitacoras/{bitacoraId} {
+      allow get: if isValidId(bitacoraId) && (
+        isAdmin() || (isActiveDocente() && existing().teacherUid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isActiveDocente() && resource.data.teacherUid == request.auth.uid
+      );
+      allow create: if isValidId(bitacoraId) &&
+        isAcademicUser() &&
+        isValidAcademicBitacora(incoming(), bitacoraId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isActiveDocente() &&
+            incoming().teacherUid == request.auth.uid &&
+            incoming().reviewStatus == 'pendiente' &&
+            incoming().adminComment == ''
+          )
+        );
+      allow update: if isValidId(bitacoraId) &&
+        isValidAcademicBitacora(incoming(), bitacoraId) &&
+        incoming().id == existing().id &&
+        incoming().assignmentId == existing().assignmentId &&
+        incoming().teacherUid == existing().teacherUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isActiveDocente() &&
+            existing().teacherUid == request.auth.uid &&
+            incoming().reviewStatus == existing().reviewStatus &&
+            incoming().adminComment == existing().adminComment &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'classId', 'entryDate', 'classTime', 'durationMinutes',
+              'topicsDeveloped', 'activitiesDone', 'observations',
+              'progressPct', 'evidenceNote', 'concordanceStatus',
+              'concordanceScore', 'concordanceSummary', 'matchedKeywords',
+              'missingKeywords', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(bitacoraId) && (
+        isAdmin() || (isActiveDocente() && existing().teacherUid == request.auth.uid)
+      );
+
+      match /photos/{photoId} {
+        allow get: if isValidId(bitacoraId) && isValidId(photoId) && (
+          isAdmin() || (isActiveDocente() && existing().teacherUid == request.auth.uid)
+        );
+        allow list: if isValidId(bitacoraId) && (
+          isAdmin() || (isActiveDocente() && resource.data.teacherUid == request.auth.uid)
+        );
+        allow create: if isValidId(bitacoraId) && isValidId(photoId) &&
+          isAcademicUser() &&
+          isValidAcademicBitacoraPhoto(incoming(), photoId) &&
+          existsAfter(/databases/$(database)/documents/academicBitacoras/$(bitacoraId)) &&
+          incoming().createdAt == request.time && (
+            isAdmin() || (isActiveDocente() && incoming().teacherUid == request.auth.uid)
+          );
+        allow update: if false;
+        allow delete: if isValidId(bitacoraId) && isValidId(photoId) && (
+          isAdmin() || (isActiveDocente() && existing().teacherUid == request.auth.uid)
+        );
+      }
     }
 
     // Contratos de Arrendamiento (Casa Habitación / Local Comercial) — Strictly Admin-only

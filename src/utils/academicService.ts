@@ -193,6 +193,59 @@ export interface AcademicClass {
   updatedAt: string;
 }
 
+export type BitacoraConcordanceStatus = 'concuerda' | 'parcial' | 'no_concuerda' | 'sin_clase';
+export type BitacoraReviewStatus = 'pendiente' | 'aprobado' | 'observaciones' | 'no_cumple';
+
+export interface AcademicBitacora {
+  id: string;
+  assignmentId: string;
+  programId: string;
+  classId: string;
+  teacherUid: string;
+  teacherName: string;
+  subject: string;
+  groupName: string;
+  campus: CampusId;
+  entryDate: string;
+  classTime: string;
+  durationMinutes: number;
+  topicsDeveloped: string;
+  activitiesDone: string;
+  observations: string;
+  progressPct: number;
+  evidenceNote: string;
+  concordanceStatus: BitacoraConcordanceStatus;
+  concordanceScore: number;
+  concordanceSummary: string;
+  matchedKeywords: string[];
+  missingKeywords: string[];
+  reviewStatus: BitacoraReviewStatus;
+  adminComment: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcademicBitacoraPhoto {
+  id: string;
+  fileName: string;
+  mimeType: 'image/jpeg' | 'image/png' | 'image/webp';
+  dataUrl: string;
+  teacherUid: string;
+  campus: CampusId;
+  createdAt: string;
+}
+
+export interface BitacoraComparisonResult {
+  matchedClass: AcademicClass | null;
+  dateDeltaDays: number | null;
+  status: BitacoraConcordanceStatus;
+  score: number;
+  summary: string;
+  matchedKeywords: string[];
+  missingKeywords: string[];
+  programProgressEstimate: number | null;
+}
+
 export interface TeacherAccountSummary {
   uid: string;
   username: string;
@@ -1275,5 +1328,519 @@ export async function analyzeClassApi(input: {
     return res;
   } catch {
     return evaluateClassLocally(input);
+  }
+}
+
+// =========================================================================
+// Bitácoras Diarias (CRUD + Concordance vs. Clase Diaria & Programa)
+// =========================================================================
+
+const SPANISH_STOPWORDS = new Set([
+  'para', 'como', 'pero', 'sobre', 'entre', 'desde', 'hasta', 'donde', 'cuando',
+  'quien', 'todos', 'todas', 'esta', 'este', 'estos', 'estas', 'esto', 'esos',
+  'esas', 'ello', 'ellos', 'ellas', 'nuestro', 'nuestra', 'nuestros', 'nuestras',
+  'sido', 'siendo', 'hacer', 'hecho', 'hacia', 'cada', 'otro', 'otra', 'otros',
+  'otras', 'mismo', 'misma', 'solo', 'tambien', 'tema', 'temas', 'clase', 'clases',
+  'sesion', 'alumno', 'alumnos', 'alumna', 'docente', 'maestro', 'grupo', 'actividad',
+  'actividades', 'ejercicio', 'ejercicios', 'tarea', 'tareas', 'explicacion', 'visto',
+  'vimos', 'vio', 'realizo', 'realizaron', 'trabajo', 'trabajaron', 'reviso', 'revisaron',
+  'mediante', 'traves', 'segun', 'durante', 'dentro', 'fuera', 'porque', 'aunque',
+  'cuales', 'cual', 'mucho', 'mucha', 'poco', 'poca', 'mas', 'menos', 'antes', 'despues',
+  'luego', 'aqui', 'alla', 'tiene', 'tienen', 'puede', 'pueden', 'debe', 'deben',
+]);
+
+function normalizeTextTokens(raw: string): string[] {
+  const cleaned = String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ');
+  const tokens = cleaned
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 4 && !SPANISH_STOPWORDS.has(t) && !/^\d+$/.test(t));
+  return Array.from(new Set(tokens));
+}
+
+function dateDiffDays(aYmd: string, bYmd: string): number {
+  const a = new Date(`${aYmd}T12:00:00Z`).getTime();
+  const b = new Date(`${bYmd}T12:00:00Z`).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 999;
+  return Math.round((a - b) / (1000 * 60 * 60 * 24));
+}
+
+function findBestClassForBitacora(
+  assignmentId: string,
+  entryDate: string,
+  classes: AcademicClass[],
+  explicitClassId?: string
+): { cls: AcademicClass | null; deltaDays: number | null } {
+  const byAssignment = classes.filter((c) => c.assignmentId === assignmentId);
+  if (explicitClassId) {
+    const exact = byAssignment.find((c) => c.id === explicitClassId);
+    if (exact) {
+      return { cls: exact, deltaDays: dateDiffDays(entryDate, exact.classDate) };
+    }
+  }
+  const sameDate = byAssignment.find((c) => c.classDate === entryDate);
+  if (sameDate) {
+    return { cls: sameDate, deltaDays: 0 };
+  }
+  let best: AcademicClass | null = null;
+  let bestAbs = 999;
+  let bestSigned = 0;
+  for (const c of byAssignment) {
+    const signed = dateDiffDays(entryDate, c.classDate);
+    const abs = Math.abs(signed);
+    if (abs <= 2 && abs < bestAbs) {
+      best = c;
+      bestAbs = abs;
+      bestSigned = signed;
+    }
+  }
+  return { cls: best, deltaDays: best ? bestSigned : null };
+}
+
+function estimateProgramProgress(
+  topicsText: string,
+  program: AcademicProgram | undefined
+): number | null {
+  if (!program || program.topicsSummary.length === 0) return null;
+  const bitacoraSet = new Set(normalizeTextTokens(topicsText));
+  if (bitacoraSet.size === 0) return null;
+  let matchedTopics = 0;
+  for (const topic of program.topicsSummary) {
+    const tTokens = normalizeTextTokens(topic);
+    if (tTokens.length === 0) continue;
+    const hits = tTokens.filter((tk) => bitacoraSet.has(tk)).length;
+    if (hits >= 1 && hits / tTokens.length >= 0.4) {
+      matchedTopics += 1;
+    }
+  }
+  return Math.min(100, Math.round((matchedTopics / program.topicsSummary.length) * 100));
+}
+
+export function evaluateBitacoraConcordance(input: {
+  assignmentId: string;
+  programId: string;
+  entryDate: string;
+  topicsDeveloped: string;
+  activitiesDone?: string;
+  explicitClassId?: string;
+  classes: AcademicClass[];
+  programs: AcademicProgram[];
+}): BitacoraComparisonResult {
+  const { cls, deltaDays } = findBestClassForBitacora(
+    input.assignmentId,
+    input.entryDate,
+    input.classes,
+    input.explicitClassId
+  );
+  const program = input.programs.find((p) => p.id === input.programId);
+  const bitacoraFull = `${input.topicsDeveloped || ''} ${input.activitiesDone || ''}`.trim();
+  const programProgressEstimate = estimateProgramProgress(bitacoraFull, program);
+
+  if (!cls) {
+    return {
+      matchedClass: null,
+      dateDeltaDays: null,
+      status: 'sin_clase',
+      score: -1,
+      summary:
+        'No se encontró una clase diaria registrada para este grupo en esta fecha ni en ±2 días. Pide o sube la clase diaria correspondiente para poder comparar.',
+      matchedKeywords: [],
+      missingKeywords: [],
+      programProgressEstimate,
+    };
+  }
+
+  const bitacoraTokens = normalizeTextTokens(input.topicsDeveloped);
+  const bitacoraAllTokens = new Set(normalizeTextTokens(bitacoraFull));
+  const classText = `${cls.title || ''} ${cls.aiMatchedTopics.join(' ')} ${cls.extractedText || ''}`;
+  const classTokenList = normalizeTextTokens(classText);
+  const classTokenSet = new Set(classTokenList);
+
+  const bitacoraCore = bitacoraTokens.slice(0, 35);
+  const matchedFromBitacora: string[] = [];
+  const missingFromClass: string[] = [];
+
+  for (const tok of bitacoraCore) {
+    const stem = tok.slice(0, Math.min(tok.length, 6));
+    const found =
+      classTokenSet.has(tok) ||
+      classTokenList.some((ct) => ct.startsWith(stem) || tok.startsWith(ct.slice(0, 6)));
+    if (found) matchedFromBitacora.push(tok);
+    else missingFromClass.push(tok);
+  }
+
+  const topicReference = normalizeTextTokens(`${cls.title || ''} ${cls.aiMatchedTopics.join(' ')}`).slice(0, 20);
+  let refHits = 0;
+  for (const tok of topicReference) {
+    const stem = tok.slice(0, Math.min(tok.length, 6));
+    const found =
+      bitacoraAllTokens.has(tok) ||
+      Array.from(bitacoraAllTokens).some((bt) => bt.startsWith(stem) || tok.startsWith(bt.slice(0, 6)));
+    if (found) refHits += 1;
+  }
+
+  const bitacoraCoverage =
+    bitacoraCore.length > 0 ? matchedFromBitacora.length / bitacoraCore.length : 0;
+  const classRefCoverage =
+    topicReference.length > 0 ? refHits / topicReference.length : bitacoraCoverage;
+
+  let rawScore = Math.round((bitacoraCoverage * 0.72 + classRefCoverage * 0.28) * 100);
+  if (deltaDays !== null && deltaDays !== 0) {
+    rawScore = Math.max(0, rawScore - Math.min(15, Math.abs(deltaDays) * 5));
+  }
+  const score = Math.max(0, Math.min(100, rawScore));
+
+  let status: BitacoraConcordanceStatus = 'no_concuerda';
+  if (score >= 70) status = 'concuerda';
+  else if (score >= 40) status = 'parcial';
+
+  const dateNote =
+    deltaDays === 0
+      ? 'Misma fecha que la clase diaria.'
+      : deltaDays !== null
+        ? `Comparada con la clase más cercana (${deltaDays > 0 ? `+${deltaDays}` : deltaDays} día(s) de diferencia: ${cls.classDate}).`
+        : '';
+
+  const summary =
+    status === 'concuerda'
+      ? `Concordancia alta (${score}%) con la clase "${cls.title}". Los temas de la bitácora coinciden con la clase diaria. ${dateNote}`
+      : status === 'parcial'
+        ? `Concordancia parcial (${score}%) con la clase "${cls.title}". Hay temas en común, pero conviene revisar los conceptos no encontrados. ${dateNote}`
+        : `Baja concordancia (${score}%) frente a la clase "${cls.title}". Los temas registrados en la bitácora no coinciden con el contenido de la clase diaria. ${dateNote}`;
+
+  return {
+    matchedClass: cls,
+    dateDeltaDays: deltaDays,
+    status,
+    score,
+    summary: clamp(summary, 980),
+    matchedKeywords: matchedFromBitacora.slice(0, 25),
+    missingKeywords: missingFromClass.slice(0, 25),
+    programProgressEstimate,
+  };
+}
+
+export function getBitacoraConcordanceMeta(status: BitacoraConcordanceStatus): {
+  label: string;
+  shortLabel: string;
+  badgeClass: string;
+} {
+  switch (status) {
+    case 'concuerda':
+      return {
+        label: 'Concuerda con clase',
+        shortLabel: 'Concuerda',
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      };
+    case 'parcial':
+      return {
+        label: 'Concordancia parcial',
+        shortLabel: 'Parcial',
+        badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+      };
+    case 'no_concuerda':
+      return {
+        label: 'No concuerda',
+        shortLabel: 'No concuerda',
+        badgeClass: 'bg-rose-50 text-rose-800 border-rose-200',
+      };
+    default:
+      return {
+        label: 'Sin clase diaria',
+        shortLabel: 'Sin clase',
+        badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+      };
+  }
+}
+
+export function getBitacoraReviewMeta(status: BitacoraReviewStatus): {
+  label: string;
+  badgeClass: string;
+} {
+  switch (status) {
+    case 'aprobado':
+      return { label: 'Aprobada', badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+    case 'observaciones':
+      return { label: 'Observaciones', badgeClass: 'bg-amber-50 text-amber-800 border-amber-200' };
+    case 'no_cumple':
+      return { label: 'No cumple', badgeClass: 'bg-rose-50 text-rose-800 border-rose-200' };
+    default:
+      return { label: 'Pendiente', badgeClass: 'bg-slate-100 text-slate-700 border-slate-200' };
+  }
+}
+
+function parseBitacoraDoc(id: string, d: Record<string, unknown>): AcademicBitacora {
+  const cStatus = String(d.concordanceStatus || 'sin_clase');
+  const validConc: BitacoraConcordanceStatus =
+    cStatus === 'concuerda' || cStatus === 'parcial' || cStatus === 'no_concuerda'
+      ? cStatus
+      : 'sin_clase';
+  const rStatus = String(d.reviewStatus || 'pendiente');
+  const validRev: BitacoraReviewStatus =
+    rStatus === 'aprobado' || rStatus === 'observaciones' || rStatus === 'no_cumple'
+      ? rStatus
+      : 'pendiente';
+  return {
+    id,
+    assignmentId: String(d.assignmentId || ''),
+    programId: String(d.programId || ''),
+    classId: String(d.classId || ''),
+    teacherUid: String(d.teacherUid || ''),
+    teacherName: String(d.teacherName || ''),
+    subject: String(d.subject || ''),
+    groupName: String(d.groupName || ''),
+    campus: d.campus === 'ramos-arizpe' ? 'ramos-arizpe' : 'saltillo',
+    entryDate: String(d.entryDate || ''),
+    classTime: String(d.classTime || ''),
+    durationMinutes:
+      typeof d.durationMinutes === 'number' && Number.isFinite(d.durationMinutes)
+        ? Math.max(0, Math.min(600, Math.round(d.durationMinutes)))
+        : 50,
+    topicsDeveloped: String(d.topicsDeveloped || ''),
+    activitiesDone: String(d.activitiesDone || ''),
+    observations: String(d.observations || ''),
+    progressPct:
+      typeof d.progressPct === 'number' && Number.isFinite(d.progressPct)
+        ? Math.max(0, Math.min(100, Math.round(d.progressPct)))
+        : 0,
+    evidenceNote: String(d.evidenceNote || ''),
+    concordanceStatus: validConc,
+    concordanceScore:
+      typeof d.concordanceScore === 'number' && Number.isFinite(d.concordanceScore)
+        ? Math.round(d.concordanceScore)
+        : -1,
+    concordanceSummary: String(d.concordanceSummary || ''),
+    matchedKeywords: normalizeStringList(d.matchedKeywords, 40, 80),
+    missingKeywords: normalizeStringList(d.missingKeywords, 40, 80),
+    reviewStatus: validRev,
+    adminComment: String(d.adminComment || ''),
+    createdAt: toIso(d.createdAt),
+    updatedAt: toIso(d.updatedAt),
+  };
+}
+
+export async function listAcademicBitacoras(
+  isAdmin: boolean,
+  uid: string
+): Promise<AcademicBitacora[]> {
+  const path = 'academicBitacoras';
+  try {
+    const q = isAdmin
+      ? query(collection(db, path), limit(800))
+      : query(collection(db, path), where('teacherUid', '==', uid), limit(400));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((docSnap) => parseBitacoraDoc(docSnap.id, docSnap.data()))
+      .sort((a, b) => b.entryDate.localeCompare(a.entryDate) || b.createdAt.localeCompare(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function createAcademicBitacora(input: {
+  assignment: AcademicAssignment;
+  classId: string;
+  entryDate: string;
+  classTime: string;
+  durationMinutes: number;
+  topicsDeveloped: string;
+  activitiesDone: string;
+  observations: string;
+  progressPct: number;
+  evidenceNote: string;
+  comparison: BitacoraComparisonResult;
+}): Promise<string> {
+  const id = makeDocId('bit');
+  const path = `academicBitacoras/${id}`;
+  const todayYmd = new Date().toISOString().slice(0, 10);
+  try {
+    await setDoc(doc(db, 'academicBitacoras', id), {
+      id,
+      assignmentId: input.assignment.id,
+      programId: input.assignment.programId,
+      classId: clamp(input.classId || input.comparison.matchedClass?.id || '', 128),
+      teacherUid: input.assignment.teacherUid,
+      teacherName: clamp(input.assignment.teacherName, 120),
+      subject: clamp(input.assignment.subject, 120),
+      groupName: clamp(input.assignment.groupName, 80),
+      campus: input.assignment.campus,
+      entryDate: sanitizeDateYmd(input.entryDate, todayYmd),
+      classTime: clamp(input.classTime, 40),
+      durationMinutes: Math.max(0, Math.min(600, Math.round(input.durationMinutes || 0))),
+      topicsDeveloped: clamp(input.topicsDeveloped, 3950),
+      activitiesDone: clamp(input.activitiesDone, 1950),
+      observations: clamp(input.observations, 1950),
+      progressPct: Math.max(0, Math.min(100, Math.round(input.progressPct || 0))),
+      evidenceNote: clamp(input.evidenceNote, 380),
+      concordanceStatus: input.comparison.status,
+      concordanceScore: Math.max(-1, Math.min(100, Math.round(input.comparison.score))),
+      concordanceSummary: clamp(input.comparison.summary, 980),
+      matchedKeywords: normalizeStringList(input.comparison.matchedKeywords, 40, 80),
+      missingKeywords: normalizeStringList(input.comparison.missingKeywords, 40, 80),
+      reviewStatus: 'pendiente',
+      adminComment: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updateAcademicBitacora(
+  id: string,
+  input: {
+    classId: string;
+    entryDate: string;
+    classTime: string;
+    durationMinutes: number;
+    topicsDeveloped: string;
+    activitiesDone: string;
+    observations: string;
+    progressPct: number;
+    evidenceNote: string;
+    comparison: BitacoraComparisonResult;
+  }
+): Promise<void> {
+  const path = `academicBitacoras/${id}`;
+  const todayYmd = new Date().toISOString().slice(0, 10);
+  try {
+    await updateDoc(doc(db, 'academicBitacoras', id), {
+      classId: clamp(input.classId || input.comparison.matchedClass?.id || '', 128),
+      entryDate: sanitizeDateYmd(input.entryDate, todayYmd),
+      classTime: clamp(input.classTime, 40),
+      durationMinutes: Math.max(0, Math.min(600, Math.round(input.durationMinutes || 0))),
+      topicsDeveloped: clamp(input.topicsDeveloped, 3950),
+      activitiesDone: clamp(input.activitiesDone, 1950),
+      observations: clamp(input.observations, 1950),
+      progressPct: Math.max(0, Math.min(100, Math.round(input.progressPct || 0))),
+      evidenceNote: clamp(input.evidenceNote, 380),
+      concordanceStatus: input.comparison.status,
+      concordanceScore: Math.max(-1, Math.min(100, Math.round(input.comparison.score))),
+      concordanceSummary: clamp(input.comparison.summary, 980),
+      matchedKeywords: normalizeStringList(input.comparison.matchedKeywords, 40, 80),
+      missingKeywords: normalizeStringList(input.comparison.missingKeywords, 40, 80),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function reviewAcademicBitacora(
+  id: string,
+  input: {
+    reviewStatus: BitacoraReviewStatus;
+    adminComment: string;
+  }
+): Promise<void> {
+  const path = `academicBitacoras/${id}`;
+  try {
+    await updateDoc(doc(db, 'academicBitacoras', id), {
+      reviewStatus: input.reviewStatus,
+      adminComment: clamp(input.adminComment, 980),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteAcademicBitacora(id: string): Promise<void> {
+  const path = `academicBitacoras/${id}`;
+  try {
+    await deleteDoc(doc(db, 'academicBitacoras', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function listAcademicBitacoraPhotos(
+  bitacoraId: string,
+  isAdmin: boolean,
+  uid: string
+): Promise<AcademicBitacoraPhoto[]> {
+  const path = `academicBitacoras/${bitacoraId}/photos`;
+  try {
+    const q = isAdmin
+      ? query(collection(db, 'academicBitacoras', bitacoraId, 'photos'), limit(20))
+      : query(
+          collection(db, 'academicBitacoras', bitacoraId, 'photos'),
+          where('teacherUid', '==', uid),
+          limit(20)
+        );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((docSnap) => {
+        const d = docSnap.data();
+        const rawMime = String(d.mimeType || 'image/jpeg');
+        const mimeType: 'image/jpeg' | 'image/png' | 'image/webp' =
+          rawMime === 'image/png' || rawMime === 'image/webp' ? rawMime : 'image/jpeg';
+        return {
+          id: docSnap.id,
+          fileName: String(d.fileName || 'foto.jpg'),
+          mimeType,
+          dataUrl: String(d.dataUrl || ''),
+          teacherUid: String(d.teacherUid || ''),
+          campus: d.campus === 'ramos-arizpe' ? ('ramos-arizpe' as CampusId) : ('saltillo' as CampusId),
+          createdAt: toIso(d.createdAt),
+        };
+      })
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveAcademicBitacoraPhoto(
+  bitacoraId: string,
+  input: {
+    fileName: string;
+    dataUrl: string;
+    teacherUid: string;
+    campus: CampusId;
+  }
+): Promise<string> {
+  const id = makeDocId('bph');
+  const path = `academicBitacoras/${bitacoraId}/photos/${id}`;
+  const cleanUrl = input.dataUrl;
+  if (!cleanUrl || cleanUrl.length > 700000) {
+    throw new Error('La fotografía comprimida excede el tamaño máximo permitido para guardar.');
+  }
+  const mimeType: 'image/jpeg' | 'image/png' | 'image/webp' = cleanUrl.startsWith('data:image/png')
+    ? 'image/png'
+    : cleanUrl.startsWith('data:image/webp')
+      ? 'image/webp'
+      : 'image/jpeg';
+  try {
+    await setDoc(doc(db, 'academicBitacoras', bitacoraId, 'photos', id), {
+      id,
+      fileName: clamp(input.fileName || `bitacora_${Date.now()}.jpg`, 160),
+      mimeType,
+      dataUrl: cleanUrl,
+      teacherUid: input.teacherUid,
+      campus: input.campus,
+      createdAt: serverTimestamp(),
+    });
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteAcademicBitacoraPhoto(
+  bitacoraId: string,
+  photoId: string
+): Promise<void> {
+  const path = `academicBitacoras/${bitacoraId}/photos/${photoId}`;
+  try {
+    await deleteDoc(doc(db, 'academicBitacoras', bitacoraId, 'photos', photoId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

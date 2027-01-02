@@ -204,7 +204,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
             {isAdminLoggedIn && (
               <a
-                href="/admin/?modulo=academico"
+                href="/admin/?modulo=academico&plantel=saltillo"
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-xs font-bold text-[#0B243E] transition-colors whitespace-nowrap shrink-0"
               >
                 <GraduationCap className="w-3.5 h-3.5 shrink-0" />
@@ -346,7 +346,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
             {isAdminLoggedIn && (
               <a
-                href="/admin/?modulo=academico"
+                href="/admin/?modulo=academico&plantel=saltillo"
                 onClick={() => setMobileOpen(false)}
                 className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-bold text-[#0B243E] bg-amber-400 hover:bg-amber-300 rounded-lg"
               >

@@ -111,6 +111,12 @@ function getInitialSection(): AdminHubSection {
   return valid.includes(mod as AdminHubSection) ? (mod as AdminHubSection) : 'inicio';
 }
 
+function getInitialCampusId(): CampusId {
+  if (typeof window === 'undefined') return 'saltillo';
+  const plantel = new URLSearchParams(window.location.search).get('plantel') || '';
+  return plantel === 'ramos-arizpe' ? 'ramos-arizpe' : 'saltillo';
+}
+
 export const StandaloneAdminApp: React.FC = () => {
   const [authLoading, setAuthLoading] = useState(true);
   const [authState, setAuthState] = useState<HubAuthState | null>(null);
@@ -121,7 +127,7 @@ export const StandaloneAdminApp: React.FC = () => {
 
   const [section, setSection] = useState<AdminHubSection>(getInitialSection);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [campusId, setCampusId] = useState<CampusId>('saltillo');
+  const [campusId, setCampusId] = useState<CampusId>(getInitialCampusId);
 
   const [paymentConcepts, setPaymentConcepts] = useState<PaymentConcept[]>(DEFAULT_PAYMENT_CONCEPTS);
   const [advisors, setAdvisors] = useState<AdvisorContact[]>(DEFAULT_ADVISOR_CONTACTS);

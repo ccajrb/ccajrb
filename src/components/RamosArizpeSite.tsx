@@ -350,7 +350,7 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
               </button>
               {isAdminLoggedIn && (
                 <a
-                  href={getSharedAppUrl('/admin/?modulo=academico')}
+                  href={getSharedAppUrl('/admin/?modulo=academico&plantel=ramos-arizpe')}
                   className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[#DDC9A3] hover:bg-white text-xs font-bold text-[#611232] whitespace-nowrap shrink-0 transition-colors"
                 >
                   <GraduationCap className="w-3.5 h-3.5 shrink-0" />
@@ -491,6 +491,16 @@ export const RamosArizpeSite: React.FC<RamosArizpeSiteProps> = ({
               >
                 Panel Administrador
               </button>
+              {isAdminLoggedIn && (
+                <a
+                  href={getSharedAppUrl('/admin/?modulo=academico&plantel=ramos-arizpe')}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-bold text-[#611232] bg-[#DDC9A3] hover:bg-white rounded-lg"
+                >
+                  <GraduationCap className="w-4 h-4 shrink-0" />
+                  <span>Control Académico y Bitácoras</span>
+                </a>
+              )}
               {isAdminLoggedIn && (
                 <button
                   type="button"

@@ -321,3 +321,45 @@ export async function extractTextFromCameraImage(
   }
 }
 
+export async function compressDataUrlForStorage(
+  dataUrl: string,
+  maxChars = 650000
+): Promise<string> {
+  if (dataUrl.length <= maxChars) return dataUrl;
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('No se pudo comprimir la fotografía para guardarla.'));
+    el.src = dataUrl;
+  });
+
+  const attempts = [
+    { maxDim: 1280, quality: 0.72 },
+    { maxDim: 1080, quality: 0.62 },
+    { maxDim: 900, quality: 0.55 },
+    { maxDim: 760, quality: 0.48 },
+  ];
+
+  for (const attempt of attempts) {
+    const scale = Math.min(
+      1,
+      attempt.maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1)
+    );
+    const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) continue;
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    const candidate = canvas.toDataURL('image/jpeg', attempt.quality);
+    if (candidate.length <= maxChars) return candidate;
+  }
+
+  throw new Error('La fotografía es demasiado pesada. Intenta tomarla más cerca o con menor resolución.');
+}
+
+

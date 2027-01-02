@@ -1191,6 +1191,62 @@
         "createdAt", "updatedAt"
       ]
     },
+    "AcademicBitacora": {
+      "title": "AcademicBitacora",
+      "description": "Teacher daily log (bitácora) recording topics developed in class, with automated concordance check against the matching daily class.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "maxLength": 128 },
+        "teacherUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teacherName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "maxLength": 120 },
+        "groupName": { "type": "string", "maxLength": 80 },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe"] },
+        "entryDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "classTime": { "type": "string", "maxLength": 40 },
+        "durationMinutes": { "type": "integer" },
+        "topicsDeveloped": { "type": "string", "minLength": 3, "maxLength": 4000 },
+        "activitiesDone": { "type": "string", "maxLength": 2000 },
+        "observations": { "type": "string", "maxLength": 2000 },
+        "progressPct": { "type": "integer" },
+        "evidenceNote": { "type": "string", "maxLength": 400 },
+        "concordanceStatus": { "type": "string", "enum": ["concuerda", "parcial", "no_concuerda", "sin_clase"] },
+        "concordanceScore": { "type": "integer" },
+        "concordanceSummary": { "type": "string", "maxLength": 1000 },
+        "matchedKeywords": { "type": "array" },
+        "missingKeywords": { "type": "array" },
+        "reviewStatus": { "type": "string", "enum": ["pendiente", "aprobado", "observaciones", "no_cumple"] },
+        "adminComment": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "assignmentId", "programId", "classId", "teacherUid",
+        "teacherName", "subject", "groupName", "campus", "entryDate",
+        "classTime", "durationMinutes", "topicsDeveloped", "activitiesDone",
+        "observations", "progressPct", "evidenceNote", "concordanceStatus",
+        "concordanceScore", "concordanceSummary", "matchedKeywords",
+        "missingKeywords", "reviewStatus", "adminComment", "createdAt", "updatedAt"
+      ]
+    },
+    "AcademicBitacoraPhoto": {
+      "title": "AcademicBitacoraPhoto",
+      "description": "Compressed photograph attached to a daily teacher bitácora (stored in subcollection to keep main docs small).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "mimeType": { "type": "string", "enum": ["image/jpeg", "image/png", "image/webp"] },
+        "dataUrl": { "type": "string", "minLength": 20, "maxLength": 700000 },
+        "teacherUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "campus": { "type": "string", "enum": ["saltillo", "ramos-arizpe"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fileName", "mimeType", "dataUrl", "teacherUid", "campus", "createdAt"]
+    },
     "LeaseContract": {
       "title": "LeaseContract",
       "description": "Automated lease contract record (casa habitación or local comercial) with editable clauses, inventory annex, and Coahuila legal safeguards. Strictly Admin-only.",
@@ -1387,6 +1443,14 @@
     "/academicClasses/{classId}": {
       "schema": { "$ref": "#/entities/AcademicClass" },
       "description": "Teacher daily classes with AI alignment analysis against planning and student review toggle."
+    },
+    "/academicBitacoras/{bitacoraId}": {
+      "schema": { "$ref": "#/entities/AcademicBitacora" },
+      "description": "Daily teacher logs (bitácoras) of topics developed, with automated concordance verification against daily classes."
+    },
+    "/academicBitacoras/{bitacoraId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/AcademicBitacoraPhoto" },
+      "description": "Compressed photographs of handwritten or printed daily bitácora pages."
     },
     "/leaseContracts/{contractId}": {
       "schema": { "$ref": "#/entities/LeaseContract" },
