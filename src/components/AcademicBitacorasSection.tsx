@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import type { CampusId } from '../campusConfig';
+import { ModuleStepGuide } from './ModuleStepGuide';
 import {
   compressDataUrlForStorage,
   extractTextFromCameraImage,
@@ -627,6 +628,7 @@ export const AcademicBitacorasSection: React.FC<AcademicBitacorasSectionProps> =
 
   return (
     <div className="space-y-4">
+      <ModuleStepGuide moduleId="bitacoras" compact />
       {/* Header card */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>

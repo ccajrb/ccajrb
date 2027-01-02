@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
+import { ModuleStepGuide } from './ModuleStepGuide';
 import type * as XLSX from 'xlsx';
 import {
   AlertCircle,
@@ -1015,6 +1016,7 @@ export const CobranzaApp: React.FC = () => {
       )}
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6 print:max-w-none print:px-0 print:py-0 print:space-y-0">
+        <ModuleStepGuide moduleId="cobranza" compact />
         {cloudError && (
           <div className="no-print rounded-xl border border-[#F1B6B6] bg-[#FEEEEE] px-4 py-3 text-xs text-[#991B1B] flex items-center gap-2.5">
             <AlertCircle className="w-4 h-4 shrink-0" />

@@ -25,7 +25,21 @@ export default defineConfig(() => {
           const htaccessPath = path.join(outDir, '.htaccess');
           fs.writeFileSync(
             htaccessPath,
-            'DirectoryIndex index.html\nOptions -Indexes\n<IfModule mod_mime.c>\n  AddType application/javascript .mjs\n</IfModule>\n',
+            [
+              'DirectoryIndex index.html',
+              'Options -Indexes',
+              '<IfModule mod_mime.c>',
+              '  AddType application/javascript .mjs',
+              '</IfModule>',
+              '<IfModule mod_headers.c>',
+              '  <FilesMatch "\\.(html|htm)$">',
+              '    Header set Cache-Control "no-cache, no-store, must-revalidate"',
+              '    Header set Pragma "no-cache"',
+              '    Header set Expires "0"',
+              '  </FilesMatch>',
+              '</IfModule>',
+              '',
+            ].join('\n'),
             'utf8'
           );
         },

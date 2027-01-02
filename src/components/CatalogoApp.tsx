@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { auth } from '../firebase';
+import { ModuleStepGuide } from './ModuleStepGuide';
 import {
   checkUserIsAdmin,
   createOrEnsureUserProfile,
@@ -222,6 +223,7 @@ export const CatalogoApp: React.FC = () => {
       </header>
 
       <main id="inicio" className="max-w-[1280px] mx-auto px-5 sm:px-8 py-10 sm:py-14 space-y-12">
+        <ModuleStepGuide moduleId="catalogo" compact />
         {/* Institutional Header Band */}
         <section className="bg-white border border-[#DFD9CE] rounded-2xl p-7 sm:p-10 grid lg:grid-cols-[1.35fr_0.65fr] gap-8 items-end">
           <div className="space-y-3">

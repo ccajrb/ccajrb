@@ -355,10 +355,22 @@ export async function adminUpdateStaffUser(
     throw new Error('Teléfono inválido; debe tener 10 dígitos.');
   }
 
+  const nextUsername =
+    updates.username !== undefined ? sanitizeUsername(updates.username) : target.username;
+  if (nextUsername.length < 3 || nextUsername.length > 40) {
+    throw new Error('El usuario (alias) debe tener entre 3 y 40 caracteres válidos.');
+  }
+
+  const nextFullName =
+    updates.fullName !== undefined ? updates.fullName.trim().slice(0, 120) : target.fullName;
+  if (nextFullName.length < 2) {
+    throw new Error('Ingresa el nombre completo (mínimo 2 caracteres).');
+  }
+
   try {
     await updateDoc(doc(db, 'users', target.uid), {
-      username: updates.username ? sanitizeUsername(updates.username) : target.username,
-      fullName: updates.fullName ? updates.fullName.trim().slice(0, 120) : target.fullName,
+      username: nextUsername,
+      fullName: nextFullName,
       role: updates.role,
       campus: updates.campus,
       active: updates.active,
@@ -372,18 +384,19 @@ export async function adminUpdateStaffUser(
     });
 
     if (auth.currentUser) {
+      const grantRef = doc(db, 'admins', target.uid);
+      const grantSnap = await getDoc(grantRef);
       if (updates.role === 'admin' && updates.active) {
-        await setDoc(doc(db, 'admins', target.uid), {
-          uid: target.uid,
-          email: target.email,
-          grantedBy: auth.currentUser.uid,
-          createdAt: serverTimestamp(),
-        });
-      } else if (!isBootstrapAdminEmail(target.email)) {
-        const grantSnap = await getDoc(doc(db, 'admins', target.uid));
-        if (grantSnap.exists()) {
-          await deleteDoc(doc(db, 'admins', target.uid));
+        if (!grantSnap.exists()) {
+          await setDoc(grantRef, {
+            uid: target.uid,
+            email: target.email,
+            grantedBy: auth.currentUser.uid,
+            createdAt: serverTimestamp(),
+          });
         }
+      } else if (!isBootstrapAdminEmail(target.email) && grantSnap.exists()) {
+        await deleteDoc(grantRef);
       }
     }
   } catch (error) {

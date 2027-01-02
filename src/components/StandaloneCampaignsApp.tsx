@@ -12,6 +12,7 @@ import {
   Users,
 } from 'lucide-react';
 import { CAMPUSES, type CampusId } from '../campusConfig';
+import { ModuleStepGuide } from './ModuleStepGuide';
 import { auth } from '../firebase';
 import {
   batchCreateCloudSecondaryProspects,
@@ -442,6 +443,9 @@ const StandaloneCampaignsWorkspace: React.FC = () => {
 
       {/* Main Campaign Workspace */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="mb-4">
+          <ModuleStepGuide moduleId="campanas" compact />
+        </div>
         {activeTab === 'secundarias' ? (
           <SecundariasCampaignModule
             campus={campus}

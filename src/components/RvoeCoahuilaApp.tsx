@@ -14,6 +14,7 @@ import {
   Search,
   Upload,
 } from 'lucide-react';
+import { ModuleStepGuide } from './ModuleStepGuide';
 import {
   createDefaultExpediente,
   loadRvoeExpedientes,
@@ -568,6 +569,9 @@ export const RvoeCoahuilaApp: React.FC = () => {
       )}
 
       {/* Main Split Workspace: Left = 16 Numbered Docs Sidebar | Right = Editor & Live SEP Preview */}
+      <div className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 pt-4 print:hidden">
+        <ModuleStepGuide moduleId="rvoe" compact />
+      </div>
       <main className="flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-5 flex flex-col lg:flex-row gap-5">
         {/* Left Sidebar: 16 Numbered Documents */}
         <aside className="w-full lg:w-[310px] shrink-0">

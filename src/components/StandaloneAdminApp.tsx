@@ -58,8 +58,10 @@ import { AdminUsersPermissionsApp } from './AdminUsersPermissionsApp';
 import { ApplicantRegistrationSection } from './ApplicantRegistrationSection';
 import { ContratosLaboralesApp } from './ContratosLaboralesApp';
 import { ControlAcademicoApp } from './ControlAcademicoApp';
+import { DirectorGuideView, ModuleStepGuide } from './ModuleStepGuide';
+import type { GuideModuleId } from '../data/directorGuides';
 
-type AdminHubSection = 'inicio' | AdminModuleId | 'usuarios';
+type AdminHubSection = 'inicio' | AdminModuleId | 'usuarios' | 'guia';
 
 interface HubAuthState {
   uid: string;
@@ -91,6 +93,7 @@ const MODULE_ICONS: Record<AdminHubSection, React.ComponentType<{ className?: st
   catalogo: BookOpen,
   manuales: Wrench,
   usuarios: Users,
+  guia: BookOpen,
 };
 
 function getInitialSection(): AdminHubSection {
@@ -107,6 +110,7 @@ function getInitialSection(): AdminHubSection {
     'catalogo',
     'manuales',
     'usuarios',
+    'guia',
   ];
   return valid.includes(mod as AdminHubSection) ? (mod as AdminHubSection) : 'inicio';
 }
@@ -199,7 +203,7 @@ export const StandaloneAdminApp: React.FC = () => {
     (id: AdminHubSection): boolean => {
       if (!authState || !authState.active) return false;
       if (authState.isAdmin) return true;
-      if (id === 'inicio') return true;
+      if (id === 'inicio' || id === 'guia') return true;
       if (id === 'usuarios') return false;
       return authState.allowedModules.includes(id);
     },
@@ -295,6 +299,7 @@ export const StandaloneAdminApp: React.FC = () => {
     if (authState?.isAdmin) {
       items.push({ id: 'usuarios', label: 'Usuarios y Permisos' });
     }
+    items.push({ id: 'guia', label: 'Guía paso a paso' });
     return items;
   }, [authState, canAccess]);
 
@@ -638,16 +643,26 @@ export const StandaloneAdminApp: React.FC = () => {
                     Compatible con PC y celular Android · Planteles Saltillo y Ramos Arizpe.
                   </p>
                 </div>
-                {authState.isAdmin && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    onClick={() => handleSwitchSection('usuarios')}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0B243E] text-xs font-bold cursor-pointer shrink-0"
+                    onClick={() => handleSwitchSection('guia')}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold cursor-pointer shrink-0"
                   >
-                    <Users className="w-4 h-4" />
-                    <span>Gestionar Usuarios y Permisos</span>
+                    <BookOpen className="w-4 h-4 text-amber-300" />
+                    <span>Guía paso a paso</span>
                   </button>
-                )}
+                  {authState.isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleSwitchSection('usuarios')}
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-[#0B243E] text-xs font-bold cursor-pointer shrink-0"
+                    >
+                      <Users className="w-4 h-4" />
+                      <span>Gestionar Usuarios y Permisos</span>
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -684,6 +699,19 @@ export const StandaloneAdminApp: React.FC = () => {
                     </p>
                   </button>
                 )}
+                <button
+                  type="button"
+                  onClick={() => handleSwitchSection('guia')}
+                  className="text-left bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-2xl p-4 shadow-sm transition-all cursor-pointer space-y-2"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-[#0B243E] text-amber-400 flex items-center justify-center">
+                    <BookOpen className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-sm font-bold text-[#0B243E]">Guía paso a paso (Dirección)</h3>
+                  <p className="text-xs text-slate-700 leading-relaxed">
+                    Instrucciones de cada módulo listas para copiar, imprimir en PDF o enviar por WhatsApp.
+                  </p>
+                </button>
               </div>
 
               {authState.allowedModules.length === 0 && !authState.isAdmin && (
@@ -692,6 +720,18 @@ export const StandaloneAdminApp: React.FC = () => {
                 </div>
               )}
             </div>
+          )}
+
+          {section !== 'inicio' && section !== 'guia' && (
+            <div className="mb-4 max-w-6xl mx-auto">
+              <ModuleStepGuide moduleId={section as GuideModuleId} compact />
+            </div>
+          )}
+
+          {section === 'guia' && (
+            <DirectorGuideView
+              onOpenAdminModule={(modId) => handleSwitchSection(modId as AdminHubSection)}
+            />
           )}
 
           {section === 'escolar' && canAccess('escolar') && (

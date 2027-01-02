@@ -7,6 +7,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
+import { ModuleStepGuide } from './ModuleStepGuide';
 import {
   AlertCircle,
   AlertTriangle,
@@ -589,6 +590,7 @@ export const ContratosArrendamientoApp: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-4 pb-12">
+      <ModuleStepGuide moduleId="arrendamientos" compact />
       {/* Top Bar */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
